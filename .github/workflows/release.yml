@@ -1,6 +1,8 @@
 name: Release
 
-# Startet bei jedem neuen Versions-Tag (z.B. v0.2, v1.0.0).
+# Startet bei jedem neuen Versions-Tag (z.B. v0.2, v1.0.0) – egal ob der
+# Tag gepusht oder das Release in der GitHub-Oberfläche angelegt wurde.
+# Existiert das Release schon, werden nur die Pakete angehängt.
 # Manuell (workflow_dispatch) wird nur gebaut und die Pakete als
 # Workflow-Artefakte abgelegt – es wird KEIN Release erzeugt.
 on:
@@ -158,7 +160,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --title "$GITHUB_REF_NAME" \
-            --notes-file CHANGELOG.md \
-            dist/*.tar.gz dist/SHA256SUMS
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            # Release wurde in der GitHub-Oberfläche angelegt (das legt auch
+            # den Tag an und startet diesen Workflow): nur die Pakete anhängen.
+            # Eigene Release-Notes bleiben erhalten, leere werden ergänzt.
+            gh release upload "$tag" --clobber dist/*.tar.gz dist/SHA256SUMS
+            if [ -z "$(gh release view "$tag" --json body --jq .body)" ]; then
+              gh release edit "$tag" --notes-file CHANGELOG.md
+            fi
+          else
+            # Nur der Tag wurde gepusht: Release neu anlegen.
+            gh release create "$tag" \
+              --title "$tag" \
+              --notes-file CHANGELOG.md \
+              dist/*.tar.gz dist/SHA256SUMS
+          fi
