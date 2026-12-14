@@ -45,3 +45,4 @@ nb-configuration.xml
 /target/
 /src/main/frontend/
 /src/main/bundles/
+/.claude/
