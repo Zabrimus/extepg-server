@@ -1,0 +1,230 @@
+/*
+   CSS styling examples for the Vaadin app.
+   Visit https://vaadin.com/docs/latest/styling/application-theme and
+   https://vaadin.com/docs/latest/styling/lumo for more information.
+*/
+
+.centered-content {
+    margin: 0 auto;
+    max-width: 250px;
+}
+
+/* Example: the style is applied only to the textfields which have the `bordered` class name. */
+vaadin-text-field.bordered::part(input-field) {
+    box-shadow: inset 0 0 0 1px var(--lumo-contrast-30pct);
+    background-color: var(--lumo-base-color);
+}
+
+
+/* Styles for timer grid */
+
+html {
+    --vaadin-grid-cell-padding: 8px;
+    --vaadin-grid-row-border-width: 1px;
+
+    /*
+    --vaadin-grid-row-hover-background-color: var(--aura-background-color-dark);
+    --vaadin-grid-background
+    --vaadin-grid-border-width
+    --vaadin-grid-border-color
+    --vaadin-grid-border-radius
+    --vaadin-grid-row-border-width
+    --vaadin-grid-column-border-width
+    --vaadin-grid-header-font-size
+    --vaadin-grid-header-font-weight
+    --vaadin-grid-header-text-color
+    --vaadin-grid-row-background-color
+    --vaadin-grid-row-selected-background-color
+    --vaadin-grid-row-hover-background-color
+    --vaadin-grid-row-odd-background-color
+    --vaadin-grid-cell-background-color
+    --vaadin-grid-cell-background
+    --vaadin-grid-cell-text-overflow
+     */
+}
+
+vaadin-grid.styling::part(inactive) {
+    font-style: italic;
+    color: red;
+}
+
+vaadin-grid.styling::part(inactive-pend) {
+    font-style: italic;
+    color:blueviolet;
+}
+
+vaadin-grid.styling::part(active) {
+}
+
+vaadin-grid.styling::part(active-pend) {
+    font-weight: bold;
+    color:blueviolet;
+}
+
+
+vaadin-grid::part(timer-grid-channel) {
+    font-family: monospace;
+}
+
+vaadin-grid::part(timer-grid-whd) {
+    font-family: monospace;
+}
+
+vaadin-grid::part(timer-grid-date) {
+    font-family: monospace;
+}
+
+vaadin-grid::part(timer-grid-start) {
+    font-family: monospace;
+}
+
+vaadin-grid::part(timer-grid-end) {
+    font-family: monospace;
+    padding: 10px;
+}
+
+vaadin-grid::part(timer-grid-end) {
+    font-family: monospace;
+}
+
+span.event_title {
+    font-weight: 600;
+}
+
+span.event_short {
+}
+
+span.event_file {
+    font-size: smaller;
+}
+
+vaadin-icon.timer-duplicate {
+    width: 1em;
+    height: 1em;
+    margin-inline-end: 0.3em;
+    color: var(--aura-orange-text);
+}
+
+.selected-timers-label {
+    font-weight: bold;
+    padding-left: 30px;
+    align-content: center;
+}
+
+vaadin-grid::part(timer-grid-event) {
+}
+
+vaadin-grid::part(timer-grid-pattern) {
+    font-family: monospace;
+}
+
+vaadin-grid::part(timer-grid-vdr) {
+    font-family: monospace;
+}
+
+vaadin-grid::part(timer-grid-priority) {
+    font-family: monospace;
+}
+
+vaadin-grid::part(timer-grid-lifetime) {
+    font-family: monospace;
+}
+
+vaadin-grid::part(timer-grid-episode) {
+    font-family: monospace;
+}
+
+vaadin-checkbox-group::part(group-field) {
+    --vaadin-checkbox-gap: 5px;
+    --vaadin-checkbox-group-item-spacing: 1px;
+    --vaadin-checkbox-group-item-label-spacing: 1px;
+
+    gap: var(--vaadin-gap-xs) var(--vaadin-gap-xs);
+}
+
+.epg_header_title {
+    font-weight: bold;
+}
+
+epg_header_shorttext {
+    font-weight: normal;
+}
+
+.epg_body_text {
+    background-color: #f0f0f0;
+}
+
+/* Such-Timer-Dialog: aufklappbare Bereiche, zugeklappt eine Zeile mit Zusammenfassung */
+.search-sections {
+    gap: var(--vaadin-gap-s);
+}
+
+.search-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--vaadin-gap-xl);
+}
+
+.search-section-title {
+    min-width: 12em;
+    font-weight: bold;
+}
+
+.search-section-summary {
+    color: var(--vaadin-text-color-secondary);
+    font-size: var(--aura-font-size-s);
+}
+
+/* Timer-Übersicht: mehrzeilige Zellen (Zeit, Event, VDR) */
+.timer-cell {
+    display: flex;
+    flex-direction: column;
+}
+
+.timer-time {
+    font-weight: bold;
+}
+
+.timer-file {
+    font-size: var(--aura-font-size-s);
+    color: var(--vaadin-text-color-secondary);
+}
+
+a.timer-searchtimer {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    font-size: var(--aura-font-size-s);
+    color: var(--aura-accent-text-color);
+}
+
+/* Lupe wie beim Menüpunkt "Suchtimer" */
+a.timer-searchtimer vaadin-icon {
+    width: 1em;
+    height: 1em;
+    flex: none;
+}
+
+/* lange Texte in Grid-Zellen auf wenige Zeilen kürzen (vollständig im Tooltip) */
+.clamp-2,
+.clamp-3 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.clamp-2 {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+.clamp-3 {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+}
+
+.clamp-2[hidden],
+.clamp-3[hidden] {
+    display: none;
+}

@@ -1,0 +1,83 @@
+package extepg.model;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+public class EpgModel {
+    @JsonProperty("start_time")
+    private long startTime;
+
+    @JsonProperty("stop_time")
+    private Long stopTime;
+
+    @JsonProperty("title")
+    private String title;
+
+    @JsonProperty("short_text")
+    private String shortText;
+
+    @JsonProperty("description")
+    private String description;
+
+    @JsonProperty("timezone")
+    private String timeZone;
+
+    public long getStartTime() {
+        return startTime;
+    }
+
+    public void setStartTime(long startTime) {
+        this.startTime = startTime;
+    }
+
+    public Long getStopTime() {
+        return stopTime;
+    }
+
+    public void setStopTime(Long stopTime) {
+        this.stopTime = stopTime;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getShortText() {
+        return shortText;
+    }
+
+    public void setShortText(String shortText) {
+        this.shortText = shortText;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public String getTimeZone() {
+        return timeZone;
+    }
+
+    public void setTimeZone(String timeZone) {
+        this.timeZone = timeZone;
+    }
+
+    @Override
+    public String toString() {
+        return "EpgModel{" +
+                "startTime=" + startTime +
+                ", stopTime=" + stopTime +
+                ", title='" + title + '\'' +
+                ", shortText='" + shortText + '\'' +
+                ", description='" + description + '\'' +
+                ", timeZone='" + timeZone + '\'' +
+                '}';
+    }
+}

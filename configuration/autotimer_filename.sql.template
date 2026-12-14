@@ -1,0 +1,37 @@
+CREATE OR REPLACE FUNCTION create_searchtimer_filename(merge RECORD, vdr RECORD, xml RECORD) RETURNS text AS $$
+DECLARE
+    result TEXT;
+    season_text TEXT;
+    episode_text TEXT;
+BEGIN
+    -- Default
+    -- title ~ season 'x' episode ' - ' short_text
+
+    result := merge.title;
+
+    IF merge.season > 0 THEN
+        IF merge.season < 100 THEN
+            season_text := to_char(merge.season, 'FM00');
+        ELSE
+            season_text := merge.season;
+        END IF;
+
+        IF merge.episode < 100 THEN
+            episode_text := to_char(merge.episode, 'FM00');
+        ELSE
+            episode_text := merge.episode;
+        END IF;
+
+        result = result || '~' || season_text || 'x' || episode_text;
+    END IF;
+
+    IF merge.short_text IS NOT NULL THEN
+        result = result || ' - ' || merge.short_text;
+    END IF;
+
+    -- replace ':' with '|' in filename
+    result := replace(result, ':', '|');
+
+    RETURN result;
+END;
+$$ LANGUAGE plpgsql;

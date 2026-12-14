@@ -1,0 +1,644 @@
+openapi: 3.1.0
+info:
+  title: ExtEPG Server REST API
+  version: "0.1"
+  description: |
+    REST interface of the ExtEPG server. Almost all calls come from the VDR plugin
+    `vdr-plugin-extepg`; the exceptions are the search timer and timer duplicate endpoints and
+    `getchannelsconf`.
+
+    - There is no authentication (trusted LAN).
+    - All times are Unix timestamps in seconds unless stated otherwise.
+    - Database errors are logged and answered with `500`.
+    - Request bodies are read as raw text and evaluated as JSON (or XMLTV) in PostgreSQL;
+      the `Content-Type` header is not checked.
+
+    Detailed description: `docs/rest-api_en.md` (German: `docs/rest-api.md`).
+tags:
+  - name: VDR management
+    description: Registration of a VDR and its settings
+  - name: EPG from the VDR
+    description: Channels and EPG events received by the VDR itself
+  - name: XMLTV
+    description: Import of external XMLTV data
+  - name: EPG to the VDR
+    description: Merged EPG for the VDR
+  - name: Timers
+    description: |
+      Synchronisation of the timers between VDR and server. The state is kept in `timers.status`:
+      `V` matches the VDR, `A` must be added in the VDR, `U` must be changed in the VDR,
+      `D` must be deleted in the VDR.
+  - name: Search timers
+    description: Reading and writing search timers
+  - name: Timer duplicates
+    description: Programmes the search timers have already handled (`timer_duplicate_done`)
+
+paths:
+  /extepg/hello:
+    get:
+      tags: [VDR management]
+      summary: Register a VDR or update its host, port and time zone
+      description: |
+        Called by the plugin regularly (every 10 minutes, after a failure after 30 seconds, and before
+        each timer sync). Calls `update_vdr(name, host, port, tz)` and sets `vdrs.last_seen`.
+      operationId: hello
+      parameters:
+        - name: machineName
+          in: query
+          required: true
+          description: Name of the VDR (`SVDRPHostName`), key in `vdrs`
+          schema: {type: string}
+          example: vdr1
+        - name: host
+          in: query
+          required: true
+          description: Host or IP at which the server reaches the VDR
+          schema: {type: string, pattern: '^[A-Za-z0-9.-]+$'}
+          example: 192.168.1.10
+        - name: port
+          in: query
+          required: true
+          description: Port of the plugin's HTTP server
+          schema: {type: integer, minimum: 1, maximum: 65535}
+          example: 8091
+        - name: tz
+          in: query
+          required: true
+          description: Time zone of the VDR as IANA ID. Offsets such as `+01:00` are rejected.
+          schema: {type: string}
+          example: Europe/Berlin
+      responses:
+        "200": {description: Stored}
+        "400": {description: A parameter is missing or invalid}
+        "500": {description: Database error}
+
+  /extepg/updatemargins:
+    get:
+      tags: [VDR management]
+      summary: Store the recording margins of a VDR
+      description: Calls `update_margins(vdr, mstart, mstop)`. An unknown VDR is silently ignored.
+      operationId: updateMargins
+      parameters:
+        - name: machineName
+          in: query
+          required: true
+          description: Name of the VDR
+          schema: {type: string}
+        - name: marginStart
+          in: query
+          required: true
+          description: Margin before the start in minutes
+          schema: {type: integer, minimum: 0, maximum: 1440}
+        - name: marginEnd
+          in: query
+          required: true
+          description: Margin after the end in minutes
+          schema: {type: integer, minimum: 0, maximum: 1440}
+      responses:
+        "200": {description: Stored}
+        "400": {description: A parameter is missing or not an integer from 0 to 1440}
+        "500": {description: Database error}
+
+  /extepg/insertvdrchannel:
+    post:
+      tags: [EPG from the VDR]
+      summary: Store the channel list of a VDR
+      description: |
+        Calls `insert_vdr_channel(input)`. The plugin always sends the complete list: channels of the
+        reporting VDR that are missing from it are deleted from `vdr_channels`.
+      operationId: insertVdrChannel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/VdrChannel'}
+      responses:
+        "200": {description: Stored}
+        "500": {description: Error. The first 2000 characters of the body are logged.}
+
+  /extepg/getchannelsconf:
+    get:
+      tags: [EPG from the VDR]
+      summary: Channel list of a VDR in the format of its channels.conf
+      description: |
+        Calls `get_vdr_channels_conf(vdr)`. Returns the channel lines from `vdr_channels.raw`, sorted by
+        channel number. The groups are turned back into separator lines: `:Group` at every group change,
+        `:@n Group` if the channel number is not consecutive. Data as of the last channel list the VDR sent.
+      operationId: getChannelsConf
+      parameters:
+        - name: vdr
+          in: query
+          required: true
+          description: Name of the VDR
+          schema: {type: string}
+      responses:
+        "200":
+          description: channels.conf as text, empty if there are no channels for the VDR
+          content:
+            text/plain:
+              schema: {type: string}
+              example: |
+                Das Erste HD;ARD:11494:HC23M5O35P0S1:S19.2E:22000:5101=27:5102=deu@3:5104;5105:2:6000:1019:10301:0
+                :Privat
+                RTL:12187:HC34M2S0:S19.2E:27500:163=2:104=deu@3:105:0:12003:1:1089:0
+        "400": {description: vdr is missing}
+        "500": {description: Error}
+
+  /extepg/insertvdrepg:
+    post:
+      tags: [EPG from the VDR]
+      summary: Store EPG events of one VDR channel
+      description: |
+        Calls `insert_vdr_epg(channelId, input)` and writes to `vdr_epg`; existing events are updated.
+        A title ending with a part in parentheses, e.g. `Tatort (Folge 1234)`, has that part moved to
+        `title_episode`. Further fields sent by the plugin are ignored.
+      operationId: insertVdrEpg
+      parameters:
+        - name: X-ChannelId
+          in: header
+          required: true
+          description: Channel ID in VDR format
+          schema: {type: string}
+          example: S19.2E-1-1019-10301
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/VdrEpgEvent'}
+      responses:
+        "200": {description: Stored}
+        "400": {description: X-ChannelId is missing or empty}
+        "500": {description: Error. The first 2000 characters of the body are logged.}
+
+  /extepg/dropoutdated:
+    get:
+      tags: [EPG from the VDR]
+      summary: Delete outdated EPG events of a segment
+      description: |
+        Calls `drop_outdated_segments(...)`. Deletes events of the channel within the segment whose
+        `table_id` is higher than the reported one, or whose `table_id` is the same but whose version
+        differs.
+      operationId: dropOutdated
+      parameters:
+        - {name: channelid, in: query, required: true, description: Channel ID, schema: {type: string}}
+        - {name: segmentstart, in: query, required: true, description: Start of the segment, schema: {type: integer, format: int64}}
+        - {name: segmentend, in: query, required: true, description: End of the segment, schema: {type: integer, format: int64}}
+        - {name: tableid, in: query, required: true, description: Table ID of the segment, schema: {type: integer}}
+        - {name: version, in: query, required: true, description: Valid version of the segment, schema: {type: integer}}
+      responses:
+        "200": {description: Processed}
+        "400": {description: channelid is missing, or a numeric value is missing or not a number}
+        "500": {description: Database error}
+
+  /extepg/collectedepg:
+    post:
+      tags: [EPG from the VDR]
+      summary: Compare the event IDs known to a VDR and send the differences back
+      description: |
+        Answers `200` right away and continues in the background: `classify_event_ids(input)` builds
+        four lists (new XMLTV events, unknown XMLTV IDs, XMLTV IDs replaced by VDR events, missing VDR
+        events), which are sent to the VDR with `POST /triggerpost?name=epgupdate`. Errors in that
+        processing only show up in the log.
+      operationId: collectedEpg
+      parameters:
+        - name: vdr
+          in: query
+          required: true
+          description: Name of the VDR, as in `vdrs.name`
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Key is the channel ID, value the array of event IDs known for that channel
+              additionalProperties:
+                type: array
+                items: {type: integer, format: int32}
+            example:
+              S19.2E-1-1019-10301: [12345, 12346, 70001]
+              S19.2E-1-1019-10302: [4711]
+      responses:
+        "200": {description: Accepted}
+        "400": {description: vdr is missing, or the body is not a JSON object}
+        "404": {description: The VDR is unknown (has not registered via hello yet)}
+        "500": {description: Database error while looking up the VDR}
+
+  /extepg/insertxmltvepg:
+    post:
+      tags: [XMLTV]
+      summary: Import XMLTV data from one source
+      description: |
+        Calls `insert_xml(src, inputtext)` under the global DbLock. Channels and programmes of the source
+        that are no longer delivered are removed; programmes are only taken over for configured channels.
+      operationId: insertXmltvEpg
+      parameters:
+        - name: src
+          in: query
+          required: true
+          description: Name of the source
+          schema: {type: string}
+          example: sample1
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+              description: XMLTV document
+      responses:
+        "200": {description: Imported}
+        "400":
+          description: src is missing
+          content:
+            text/plain:
+              schema: {type: string}
+              example: parameter src is required
+        "500": {description: Error}
+
+  /extepg/getepgcache:
+    get:
+      tags: [EPG to the VDR]
+      summary: Title, short text and description of all merged events
+      description: |
+        Returns all entries of `epg_merge` that have a title. The result is cached and only recalculated
+        when `epg_merge` has changed.
+      operationId: getEpgCache
+      responses:
+        "200":
+          description: |
+            JSON object; key is `<channel_id>.<event_id>` (VDR event ID, or XMLTV event ID if there is none).
+            `{}` without data.
+          content:
+            text/plain:
+              schema:
+                type: object
+                additionalProperties: {$ref: '#/components/schemas/EpgCacheEntry'}
+              example:
+                S19.2E-1-1019-10301.12345: {title: Tatort, short_text: "", description: "..."}
+        "500": {description: Error}
+
+  /extepg/getallepg:
+    get:
+      tags: [EPG to the VDR]
+      summary: Complete EPG in the format of VDR's epg.data
+      description: |
+        Built by `get_all_epg_data()`, one `C <channel> … c` block per channel. The result is cached and
+        recalculated when `epg_merge` has changed or `renew=true` is given.
+      operationId: getAllEpg
+      parameters:
+        - name: renew
+          in: query
+          required: false
+          description: "`true` forces a recalculation"
+          schema: {type: boolean}
+      responses:
+        "200":
+          description: EPG as text, empty if there is no data
+          content:
+            text/plain:
+              schema: {type: string}
+        "500": {description: Error}
+
+  /extepg/timerupdate:
+    post:
+      tags: [Timers]
+      summary: Take over the complete timer list of a VDR
+      description: |
+        Calls `update_timer(timerlist)`. Reported timers get status `V`; with `type = "upd"`, timers of
+        the VDR that are no longer reported are marked as done and deleted. Timers with a pending change
+        from the GUI (`U`, `D`) keep their state. A JSON array containing this object is accepted as well.
+      operationId: timerUpdate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TimerList'}
+      responses:
+        "200": {description: Taken over}
+        "500": {description: Error. The body is logged.}
+
+  /extepg/gettimerupdates:
+    get:
+      tags: [Timers]
+      summary: Fetch pending timer changes of one type for a VDR
+      description: |
+        Calls `get_timer_update(vdr, type)` and records time and content of the handover for each timer
+        returned (see `marktimerupdate`).
+      operationId: getTimerUpdates
+      parameters:
+        - name: vdr
+          in: query
+          required: true
+          description: Name of the VDR
+          schema: {type: string}
+        - name: type
+          in: query
+          required: true
+          description: "`A` = add, `U` = change, `D` = delete"
+          schema: {type: string, enum: [A, U, D]}
+      responses:
+        "200":
+          description: JSON array, or an empty body if nothing is pending
+          content:
+            text/plain:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/TimerUpdateEntry'}
+        "400": {description: vdr or type is missing}
+        "500": {description: Error}
+
+  /extepg/marktimerupdate:
+    post:
+      tags: [Timers]
+      summary: Confirm the timer changes executed by the VDR
+      description: |
+        Calls `mark_update_timer(vdr, timerdesc, mod)`: `del` deletes the timers, `add` and `upd` set
+        status `V`. A timer edited in the GUI in the meantime keeps (or gets) a pending state.
+      operationId: markTimerUpdate
+      parameters:
+        - name: X-VDR
+          in: header
+          required: true
+          description: Name of the VDR
+          schema: {type: string}
+        - name: X-MOD
+          in: header
+          required: true
+          description: Kind of the confirmed change
+          schema: {type: string, enum: [add, upd, del]}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              description: Server IDs of the timers (`f3` from gettimerupdates)
+              items: {type: integer}
+            example: [17, 18]
+      responses:
+        "200": {description: Processed}
+        "400": {description: X-VDR is missing, or X-MOD is not add, upd or del}
+        "500": {description: Error. The first 2000 characters of the body are logged.}
+
+  /extepg/getsearchtimers:
+    get:
+      tags: [Search timers]
+      summary: Fetch all search timers
+      description: Calls `get_searchtimer()`.
+      operationId: getSearchTimers
+      responses:
+        "200":
+          description: JSON array, or an empty body if there are no search timers
+          content:
+            text/plain:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SearchTimer'}
+        "500": {description: Error}
+
+  /extepg/updatesearchtimer:
+    post:
+      tags: [Search timers]
+      summary: Create or change a search timer
+      description: |
+        Calls `update_searchtimer(timer)`. With `id > 0` the search timer with that ID is changed,
+        otherwise a new one is created. The VDR is looked up by `vdr_name` (on a change `vdr_id` is used
+        only if there is no VDR with that name). Missing fields are taken as `null` and cleared on a
+        change, except `enabled`, which keeps its value (new search timers default to `true`).
+      operationId: updateSearchTimer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 1
+              items: {$ref: '#/components/schemas/SearchTimer'}
+      responses:
+        "200": {description: Stored}
+        "500": {description: Error, e.g. a duplicate name or an unknown id}
+
+  /extepg/gettimerduplicates:
+    get:
+      tags: [Timer duplicates]
+      summary: Fetch all timer duplicates
+      description: |
+        Calls `get_timer_duplicate_done()`. Returns the entries of `timer_duplicate_done`, newest first.
+      operationId: getTimerDuplicates
+      responses:
+        "200":
+          description: JSON array, or an empty body if there are no entries
+          content:
+            text/plain:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/TimerDuplicate'}
+        "500": {description: Error}
+
+  /extepg/deletetimerduplicates:
+    post:
+      tags: [Timer duplicates]
+      summary: Delete timer duplicates by ID
+      description: |
+        Deletes the entries with the given IDs from `timer_duplicate_done`. Unknown IDs are ignored.
+        A deleted entry no longer counts as done, so a search timer may create a timer for the
+        programme again.
+      operationId: deleteTimerDuplicates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              description: IDs from gettimerduplicates
+              items: {type: integer}
+            example: [17, 18]
+      responses:
+        "200":
+          description: Number of deleted entries
+          content:
+            text/plain:
+              schema: {type: integer}
+              example: 2
+        "400": {description: The body is not a JSON array of integers}
+        "500": {description: Error}
+
+components:
+  schemas:
+    VdrChannel:
+      type: object
+      properties:
+        channelId: {type: string, example: S19.2E-1-1019-10301}
+        channelName: {type: string, example: Das Erste HD}
+        channelNumber: {type: integer, example: 1}
+        group: {type: string, example: Öffentlich-Rechtliche}
+        lcn: {type: integer, example: 0}
+        raw: {type: string, description: Channel line from channels.conf}
+        vdr: {type: string, example: vdr1}
+
+    VdrEpgEvent:
+      type: object
+      properties:
+        event_id: {type: integer, format: int64, example: 12345}
+        start_time: {type: integer, format: int64, example: 1765101600}
+        duration: {type: integer, description: Duration in seconds, example: 5400}
+        table_id: {type: integer, example: 78}
+        version: {type: integer, example: 3}
+        title: {type: string, description: "Empty titles become `Kein Titel vorhanden`", example: Tatort}
+        short_text: {type: string}
+        description: {type: string}
+        parental_rating: {type: integer, example: 12}
+        vps: {type: integer, format: int64, example: 0}
+        aux: {type: string}
+
+    EpgCacheEntry:
+      type: object
+      properties:
+        title: {type: string}
+        short_text: {type: string}
+        description: {type: string}
+
+    TimerList:
+      type: object
+      properties:
+        vdr: {type: string, example: vdr1}
+        type:
+          type: string
+          description: "`upd`: the list is complete; timers of the VDR missing from it are removed"
+          example: upd
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/VdrTimer'}
+
+    VdrTimer:
+      type: object
+      properties:
+        vdr: {type: string, example: vdr1}
+        timerId: {type: integer, description: ID of the timer in the VDR, example: 3}
+        flags: {type: integer, description: "Bit 0 = active, bit 2 = VPS", example: 1}
+        channelId: {type: string, example: S19.2E-1-1019-10301}
+        day: {type: integer, format: int64, description: Day of the recording (0 for repeating timers)}
+        firstDay: {type: integer, format: int64}
+        weekdays: {type: integer, description: "Bit mask, bit 0 = Monday … bit 6 = Sunday", example: 0}
+        eventId: {type: integer, format: int64}
+        start: {type: integer, description: Start as hhmm, example: 2015}
+        stop: {type: integer, description: End as hhmm, example: 2200}
+        startTime: {type: integer, format: int64}
+        stopTime: {type: integer, format: int64}
+        priority: {type: integer, example: 50}
+        lifetime: {type: integer, example: 99}
+        file: {type: string, example: Tatort}
+        pattern: {type: string}
+        aux: {type: string}
+        text: {type: string, description: Timer line as in timers.conf}
+
+    TimerUpdateEntry:
+      type: object
+      properties:
+        f1:
+          type: string
+          description: |
+            `A`/`U`: new timer line in timers.conf format (dates in the VDR's time zone).
+            `D`: previous timer line.
+        f2:
+          type: string
+          description: "`U`: previous timer line, so that the VDR can find the timer. Otherwise empty."
+        f3:
+          type: integer
+          description: ID of the timer on the server, reported back in marktimerupdate
+
+    TimerDuplicate:
+      type: object
+      properties:
+        id: {type: integer, description: ID for deletetimerduplicates, example: 17}
+        vdr_name: {type: string, example: vdr1}
+        channel_id: {type: string, example: S19.2E-1-1019-10301}
+        channel_name: {type: [string, "null"], description: From channel_mapping, example: Das Erste HD}
+        start_time: {type: integer, format: int64, example: 1765101600}
+        stop_time: {type: integer, format: int64, example: 1765107000}
+        title: {type: [string, "null"], example: Tatort}
+        short_text: {type: [string, "null"]}
+        season: {type: [integer, "null"]}
+        episode: {type: [integer, "null"]}
+        searchtimer_id: {type: integer, description: Search timer that created or adopted the timer, example: 3}
+        done: {type: boolean, description: "`true` once the timer has disappeared from the VDR (recorded)"}
+
+    SearchTimer:
+      type: object
+      description: |
+        `*_type`: 1 = exact, 2 = contains, 3 = regular expression; a `null` or empty search term is not
+        searched. Arrays: empty or `null` means no restriction. Times use `HH:MM:SS` in the VDR's time
+        zone; a window whose start is later than its end spans midnight.
+      properties:
+        id: {type: integer, description: "> 0 changes that search timer, otherwise a new one is created", example: 0}
+        name: {type: string, example: Tatort}
+        vdr_id: {type: integer, example: 1}
+        vdr_name: {type: string, example: vdr1}
+        hits:
+          type: integer
+          readOnly: true
+          description: Matches at the last run or save; -1 for an invalid search expression, 0 if not counted yet
+        channel_id: {$ref: '#/components/schemas/StringList'}
+        channel_exclude: {$ref: '#/components/schemas/StringList'}
+        channel_group: {$ref: '#/components/schemas/StringList'}
+        channel_group_exclude: {$ref: '#/components/schemas/StringList'}
+        title: {type: string, example: Tatort}
+        title_type: {$ref: '#/components/schemas/SearchType'}
+        title_case: {type: [boolean, "null"]}
+        title_exclude: {type: string}
+        title_exclude_type: {$ref: '#/components/schemas/SearchType'}
+        title_exclude_case: {type: [boolean, "null"]}
+        shorttext: {type: string}
+        shorttext_type: {$ref: '#/components/schemas/SearchType'}
+        shorttext_case: {type: [boolean, "null"]}
+        shorttext_exclude: {type: string, example: Wiederholung}
+        shorttext_exclude_type: {$ref: '#/components/schemas/SearchType'}
+        shorttext_exclude_case: {type: [boolean, "null"]}
+        description: {type: string}
+        description_type: {$ref: '#/components/schemas/SearchType'}
+        description_case: {type: [boolean, "null"]}
+        description_exclude: {type: string}
+        description_exclude_type: {$ref: '#/components/schemas/SearchType'}
+        description_exclude_case: {type: [boolean, "null"]}
+        search_season: {type: string, description: "Number or range, e.g. `1-3`, `3-`, `-3`", example: "1-3"}
+        search_episode: {type: string, description: "Number or range, e.g. `1-3`, `3-`, `-3`"}
+        fsk: {type: integer, description: Only programmes with parental_rating >= fsk, example: 12}
+        no_series: {type: boolean, description: "Only programmes without season and episode (no series episodes). Missing means `false`"}
+        search_days:
+          type: [array, "null"]
+          items: {type: string, enum: [mon, tue, wed, thu, fri, sat, sun]}
+          example: [sun]
+        search_time_from_from: {type: string, description: Earliest start, example: "20:00:00"}
+        search_time_from_to: {type: string, description: Latest start, example: "20:30:00"}
+        search_time_to_from: {type: string, description: Earliest end}
+        search_time_to_to: {type: string, description: Latest end}
+        check_dups_title: {type: [boolean, "null"]}
+        check_dups_short_text: {type: [boolean, "null"]}
+        check_dups_season: {type: [boolean, "null"]}
+        check_dups_episode: {type: [boolean, "null"]}
+        enabled: {type: boolean, description: "Switches the search timer on or off; kept if missing on a change", example: true}
+        active: {type: [boolean, "null"], description: Active flag of the created VDR timers, example: true}
+        vps: {type: [boolean, "null"]}
+        only_vdr: {type: [boolean, "null"], description: Only search VDR EPG}
+        priority: {type: integer, example: 50}
+        lifetime: {type: integer, example: 99}
+        search_category: {$ref: '#/components/schemas/StringList'}
+        search_category_exclude: {$ref: '#/components/schemas/StringList'}
+        search_category_all: {type: [boolean, "null"]}
+        search_category_exclude_all: {type: [boolean, "null"]}
+
+    SearchType:
+      type: [integer, "null"]
+      description: 1 = exact, 2 = contains, 3 = regular expression
+      enum: [1, 2, 3, null]
+
+    StringList:
+      type: [array, "null"]
+      items: {type: string}

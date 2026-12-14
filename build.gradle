@@ -1,0 +1,65 @@
+plugins {
+    id 'java'
+    id 'io.quarkus'
+    // id 'org.kordamp.gradle.jandex' version '2.3.0'
+}
+
+repositories {
+    mavenCentral()
+    mavenLocal()
+
+    maven {
+        url = uri("https://maven.vaadin.com/vaadin-addons")
+    }
+}
+
+dependencies {
+    implementation enforcedPlatform("${quarkusPlatformGroupId}:${quarkusPlatformArtifactId}:${quarkusPlatformVersion}")
+    implementation 'io.quarkus:quarkus-undertow'
+    implementation 'io.quarkus:quarkus-websockets'
+    implementation 'io.quarkus:quarkus-jdbc-postgresql'
+    implementation 'io.quarkus:quarkus-arc'
+    implementation 'io.quarkus:quarkus-rest'
+    implementation 'io.quarkus:quarkus-smallrye-openapi'
+    implementation 'io.quarkus:quarkus-jackson'
+    implementation 'io.quarkus:quarkus-smallrye-health'
+    implementation 'io.quarkus:quarkus-agroal'
+    implementation 'io.quarkus:quarkus-vertx'
+    implementation "io.quarkus:quarkus-micrometer-registry-prometheus"
+    implementation("io.quarkus:quarkus-narayana-jta")
+
+    implementation "io.quarkus:quarkus-flyway"
+    implementation "org.flywaydb:flyway-database-postgresql"
+
+    implementation 'com.jcraft:jzlib:1.1.3'
+    implementation 'io.github.compress4j:compress4j:3.0.0'
+    implementation 'org.jsoup:jsoup:1.23.2'
+
+
+    implementation 'com.vaadin:vaadin-quarkus-extension:25.3.7'
+    implementation 'org.vaadin.stefan:html-table:1.2.1'
+
+    testImplementation 'io.quarkus:quarkus-junit5'
+}
+
+group = 'extepg'
+version = '0.1'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+test {
+    systemProperty "java.util.logging.manager", "org.jboss.logmanager.LogManager"
+    jvmArgs "--add-opens", "java.base/java.lang=ALL-UNNAMED"
+}
+
+compileJava {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-parameters'
+}
+
+compileTestJava {
+    options.encoding = 'UTF-8'
+}

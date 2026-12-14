@@ -1,0 +1,164 @@
+name: Release
+
+# Startet bei jedem neuen Versions-Tag (z.B. v0.2, v1.0.0).
+# Manuell (workflow_dispatch) wird nur gebaut und die Pakete als
+# Workflow-Artefakte abgelegt – es wird KEIN Release erzeugt.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Gemeinsame Gradle-Optionen: Tests überspringen, Vaadin im Produktionsmodus.
+  GRADLE_ARGS: build -x test --no-daemon --stacktrace -Pvaadin.productionMode -Dvaadin.productionMode=true
+
+jobs:
+  jvm:
+    name: Uber-Jar und Quarkus-App
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Version bestimmen
+        id: version
+        run: echo "name=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
+
+      - name: Uber-Jar bauen
+        run: ./gradlew $GRADLE_ARGS -Dquarkus.package.jar.type=uber-jar
+
+      - name: Uber-Jar packen
+        run: |
+          set -euo pipefail
+          name="extepg-server-${{ steps.version.outputs.name }}-uber-jar"
+          mkdir -p "dist/$name"
+          cp build/*-runner.jar "dist/$name/extepg-server.jar"
+          cp -r configuration README.md README_de.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+
+      - name: Quarkus-App (fast-jar) bauen
+        run: |
+          rm -rf build/quarkus-app build/*-runner.jar
+          ./gradlew $GRADLE_ARGS -Dquarkus.package.jar.type=fast-jar
+
+      - name: Quarkus-App packen
+        run: |
+          set -euo pipefail
+          name="extepg-server-${{ steps.version.outputs.name }}-app"
+          mkdir -p "dist/$name"
+          cp -r build/quarkus-app "dist/$name/"
+          cp -r configuration README.md README_de.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jvm-packages
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  native:
+    name: Native Image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Version bestimmen
+        id: version
+        run: echo "name=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
+
+      # Native-Build im Container: Quarkus wählt das passende
+      # Mandrel-Builder-Image selbst, eine lokale GraalVM ist nicht nötig.
+      - name: Native Image bauen
+        run: >
+          ./gradlew $GRADLE_ARGS
+          -Dquarkus.native.enabled=true
+          -Dquarkus.package.jar.enabled=false
+          -Dquarkus.native.container-build=true
+          -Dquarkus.native.container-runtime=docker
+          2>&1 | tee native-build-log.txt
+
+      - name: Native Image packen
+        run: |
+          set -euo pipefail
+          name="extepg-server-${{ steps.version.outputs.name }}-native-linux-amd64"
+          mkdir -p "dist/$name"
+          cp build/*-runner "dist/$name/extepg-server"
+          chmod +x "dist/$name/extepg-server"
+          cp -r configuration README.md README_de.md "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-package
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-build-log
+          path: native-build-log.txt
+
+  release:
+    name: Release veröffentlichen
+    needs: [jvm, native]
+    # Nur bei einem Tag-Push, nicht beim manuellen Testlauf.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+          pattern: '*-package*'
+
+      - name: Commit-Historie erzeugen
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "${tag}^" 2>/dev/null || true)
+          {
+            if [ -n "$prev" ]; then
+              echo "## Änderungen seit $prev"
+              range="$prev..$tag"
+            else
+              echo "## Änderungen"
+              range="$tag"
+            fi
+            echo
+            git log --no-merges --pretty='- %s (%h)' "$range"
+          } > CHANGELOG.md
+          cat CHANGELOG.md
+          (cd dist && sha256sum *.tar.gz > SHA256SUMS)
+
+      - name: Release erstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file CHANGELOG.md \
+            dist/*.tar.gz dist/SHA256SUMS
