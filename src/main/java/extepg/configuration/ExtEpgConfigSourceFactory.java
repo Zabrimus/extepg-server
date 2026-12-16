@@ -119,10 +119,14 @@ public class ExtEpgConfigSourceFactory implements ConfigSourceFactory {
         }
 
         result.put("eplist.waittime", String.valueOf(readWaitTime(props, "eplist.waittime", 7, 3)));
-
         result.put("grabber.web.magentatv.de.waittime", String.valueOf(readWaitTime(props, "grabber.web.magentatv.de.waittime", 24, 6)));
-
         result.put("grabber.sample1.waittime", String.valueOf(readWaitTime(props, "grabber.sample1.waittime", 24, 6)));
+        // optional: leer oder nicht gesetzt = keine Aufnahmen einlesen
+        String recordingDir = props.getProperty("recording.dir");
+        if (recordingDir != null && !recordingDir.isBlank()) {
+            result.put("recording.dir", recordingDir.trim());
+        }
+        result.put("recording.waittime", String.valueOf(readWaitTime(props, "recording.waittime", 30, 5)));
 
         return result;
     }

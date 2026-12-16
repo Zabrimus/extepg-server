@@ -127,6 +127,10 @@ public class Mapper {
         return fromJsonList(entries, TimerDuplicateDoneModel.class);
     }
 
+    public static List<RecordingModel> toRecordingModelList(String entries) {
+        return fromJsonList(entries, RecordingModel.class);
+    }
+
     public static EpgModel toEpgModel(String epgJson) {
         return fromJson(epgJson, EpgModel.class);
     }

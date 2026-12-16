@@ -34,7 +34,7 @@ Knöpfe der jeweiligen Seite.
   Wunsch nur die Einträge eines VDR. Sie wirkt zusammen mit dem Suchfeld, das ✕ hebt sie wieder auf.
 - **Sortieren:** Ein Klick auf einen Spaltenkopf mit Pfeilen sortiert nach dieser Spalte.
 - **Aktualisierung:** Die Übersichten für Timer und Suchtimer aktualisieren sich selbst, wenn sich etwas ändert, auch
-  durch einen VDR oder einen Suchtimer-Lauf. Bei Kanalzuordnung und Timer-Duplikaten gibt es dafür einen Knopf
+  durch einen VDR oder einen Suchtimer-Lauf. Bei Kanalzuordnung, Timer-Duplikaten und Aufnahmen gibt es dafür einen Knopf
   *Aktualisieren*.
 
 ## Timer
@@ -291,6 +291,31 @@ Spalten: VDR, Kanal, Start, Ende, Titel, Untertitel und Folge (`S01E05`, `??` = 
 Einträge werden nicht automatisch gelöscht. Löschen ist sinnvoll, wenn eine Sendung erneut aufgenommen werden soll,
 z.B. weil die Aufnahme misslungen ist: Einträge auswählen, *Ausgewählte löschen*. Beim nächsten Lauf legt der
 Suchtimer wieder einen Timer an, sofern die Sendung noch einmal im EPG steht.
+
+## Aufnahmen
+
+Die Liste zeigt die Aufnahmen aus dem Verzeichnis `recording.dir` (siehe README). Der Server liest es nach dem Start und
+dann alle `recording.waittime` Minuten ein (default 30) und speichert die Aufnahmen in der Datenbank. *Verzeichnis
+einlesen* liest es sofort ein, *Aktualisieren* lädt nur die Liste neu. Ist kein Verzeichnis konfiguriert, steht oben ein
+Hinweis.
+
+Spalten: Anfang, Ordner, Name, Kurztext, Kanal, Länge (aus der index-Datei), Größe der Videodateien, Fehler bei der
+Aufnahme und Status (*läuft*, *geschnitten*, *angesehen* = Wiedergabeposition vorhanden, *ohne info*). Neben dem
+Suchfeld stehen Anzahl und Gesamtgröße der angezeigten Aufnahmen.
+
+**Name weicht ab** zeigt nur Aufnahmen, deren Titel und Kurztext (aus der info-Datei) in den Episodenlisten von
+eplists.de stehen, deren Name aber nicht dem Schema der Suchtimer entspricht. Dieses Schema legt
+`create_searchtimer_filename` fest, im Standard `Titel~01x05 - Kurztext` (siehe README). Die zusätzliche Spalte
+*Erwarteter Name* zeigt den Namen nach dem Schema, mit Staffel und Folge aus den eplists. Der Name gilt als passend,
+wenn er genau so lautet oder in einem Ordner liegt (z.B. `Serien~Tatort~01x05 - Kurztext`). Bei geschnittenen
+Aufnahmen wird das `%` ignoriert. Titel und Kurztext müssen genau wie in den eplists geschrieben sein.
+
+Ein Klick auf eine Zeile zeigt alle Daten der Aufnahme: den Inhalt der info-Datei (Sendung, Spuren, VPS, Genre, FSK,
+Zusatzdaten von Plugins), Schnittmarken, Wiedergabeposition, weitere Dateien und die Beschreibung. Ein zweiter Klick
+schließt die Details.
+
+Gelöschte Aufnahmen (`*.del`) werden nicht angezeigt. Ist das Verzeichnis beim Einlesen nicht erreichbar (z.B.
+Netzlaufwerk nicht eingehängt), bleibt die gespeicherte Liste stehen.
 
 ## Export
 

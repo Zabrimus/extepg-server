@@ -34,7 +34,7 @@ buttons of the current page are at the top.
   limit the list to the entries of one VDR. It works together with the search field; the ✕ removes it again.
 - **Sorting:** Clicking a column header with arrows sorts by that column.
 - **Refresh:** The timer and search timer overviews update themselves when something changes, also through a VDR or a
-  search timer run. Channel mapping and timer duplicates have a *Refresh* button for this.
+  search timer run. Channel mapping, timer duplicates and recordings have a *Refresh* button for this.
 
 ## Timers
 
@@ -281,6 +281,30 @@ Columns: VDR, channel, start, end, title, subtitle and episode (`S01E05`, `??` =
 Entries are not deleted automatically. Deleting makes sense if a programme should be recorded again, e.g. because the
 recording failed: select the entries, *Delete selected*. At the next run the search timer creates a timer again, if the
 programme is still in the EPG.
+
+## Recordings
+
+The list shows the recordings in the directory `recording.dir` (see README). The server reads it after the start and
+then every `recording.waittime` minutes (default 30) and stores the recordings in the database. *Read directory* reads
+it immediately, *Refresh* only reloads the list. Without a configured directory a note is shown at the top.
+
+Columns: start, folder, name, short text, channel, length (from the index file), size of the video files, errors
+during the recording and status (*recording*, *cut*, *watched* = resume position present, *no info*). Next to the
+search field are the number and total size of the shown recordings.
+
+**Name differs** shows only recordings whose title and short text (from the info file) appear in the episode lists of
+eplists.de, but whose name does not follow the search timer scheme. This scheme is defined by
+`create_searchtimer_filename`, by default `Title~01x05 - Short text` (see README). The additional column *Expected
+name* shows the name according to the scheme, with season and episode from the eplists. The name counts as matching
+if it is exactly that or lies in a folder (e.g. `Series~Tatort~01x05 - Short text`). For cut recordings the `%` is
+ignored. Title and short text must be spelled exactly as in the eplists.
+
+A click on a row shows all data of the recording: the content of the info file (programme, streams, VPS, genre,
+parental rating, additional data of plugins), cutting marks, resume position, other files and the description. A
+second click closes the details.
+
+Deleted recordings (`*.del`) are not shown. If the directory cannot be reached while reading (e.g. network drive not
+mounted), the stored list stays.
 
 ## Export
 

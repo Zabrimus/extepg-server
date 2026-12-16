@@ -87,6 +87,8 @@ Diese Datei enthält die Konfiguration für die PostgreSQL-Datenbank und den int
 | `grabber.sample1` | aktiviert oder deaktiviert |
 | `grabber.sample1.waittime` | Wartezeit in Stunden, default 24, mindestens 6 |
 | `eplist.waittime` | Prüfintervall für eplists.de in Tagen, default 7, mindestens 3 |
+| `recording.dir` | Aufnahmeverzeichnis des VDR (z.B. `/srv/vdr/video`). Leer oder nicht gesetzt: Aufnahmen werden nicht eingelesen |
+| `recording.waittime` | Abstand zwischen zwei Einlesevorgängen in Minuten, default 30, mindestens 5 |
 
 Beispielkonfiguration:
 ```
@@ -100,6 +102,8 @@ grabber.web.magentatv.de.waittime=24
 grabber.sample1=disabled
 grabber.sample1.waittime=24
 eplist.waittime=7
+recording.dir=/srv/vdr/video
+recording.waittime=30
 ```
 
 ### /etc/extepg/channelmap.conf

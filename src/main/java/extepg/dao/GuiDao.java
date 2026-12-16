@@ -534,6 +534,30 @@ public class GuiDao {
         }
     }
 
+    public List<RecordingModel> getRecordings() {
+        return readJsonList("select get_recordings()", Mapper::toRecordingModelList);
+    }
+
+    /**
+     * Aufnahmen, deren Titel und Kurztext in den eplists stehen, deren Name aber nicht dem Schema aus
+     * create_searchtimer_filename entspricht (siehe get_recordings_name_mismatch): id -> erwarteter Name.
+     */
+    public Map<Integer, String> getRecordingNameMismatches() {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("select id, expected from get_recordings_name_mismatch()");
+             ResultSet result = ps.executeQuery()) {
+
+            Map<Integer, String> mismatches = new HashMap<>();
+            while (result.next()) {
+                mismatches.put(result.getInt(1), result.getString(2));
+            }
+            return mismatches;
+        } catch (SQLException e) {
+            Log.error("Error executing SQL statement", e);
+            throw new LocalizedException("error.data.read", e, e.getMessage());
+        }
+    }
+
     public String exportTimer() {
         // timers.raw_data
         return "Timer";

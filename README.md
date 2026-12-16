@@ -87,6 +87,8 @@ This file contains the configuration for the PostgreSQL database and the interna
 | `grabber.sample1` | enabled or disabled |
 | `grabber.sample1.waittime` | wait time in hours, default 24, at least 6 |
 | `eplist.waittime` | check interval for eplists.de in days, default 7, at least 3 |
+| `recording.dir` | recording directory of the VDR (e.g. `/srv/vdr/video`). Empty or not set: recordings are not read |
+| `recording.waittime` | interval between two scans in minutes, default 30, at least 5 |
 
 Sample configuration:
 ```
@@ -100,6 +102,8 @@ grabber.web.magentatv.de.waittime=24
 grabber.sample1=disabled
 grabber.sample1.waittime=24
 eplist.waittime=7
+recording.dir=/srv/vdr/video
+recording.waittime=30
 ```
 
 ### /etc/extepg/channelmap.conf

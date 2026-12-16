@@ -30,7 +30,7 @@ groups = [
   (T["groups"][0], "#e8f1fb", ["xmltv_channel", "xmltv_epg", "xmltv_epg_errors", "vdr_epg", "vdr_channels", "channel_mapping"]),
   (T["groups"][1], "#eaf6ec", ["eplists", "eplist_files", "epg_merge", "epg_merge_overlaps", "epg_merge_gaps", "categories"]),
   (T["groups"][2], "#fdf1e3", ["vdrs", "timers", "timer_duplicate_done", "searchtimer"]),
-  (T["groups"][3], "#f2f2f2", ["status", "debug_grabber_xml"]),
+  (T["groups"][3], "#f2f2f2", ["status", "debug_grabber_xml", "recordings"]),
 ]
 assert sorted(sum((g[2] for g in groups), [])) == sorted(order), set(order) ^ set(sum((g[2] for g in groups), []))
 typemap = {"text_array": "text[]", "int_array": "integer[]", "actor_array": "actor_type[]",

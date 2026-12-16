@@ -7,6 +7,7 @@ Diese Übersicht beschreibt alle Tabellen der Datenbank. Die Definitionen stehen
 - `V1__create_table.sql`: Basistabellen und zusammengesetzte Typen
 - `V2__searchtimer_tables.sql`: Such-Timer
 - `V5__helper_functions.sql`: Hilfstabellen für Überschneidungen und Lücken
+- `V7__recordings.sql`: Aufnahmen
 
 Die Tabellen liegen im Schema aus `DB_SCHEMA` und haben kein Präfix. Zeitangaben vom Typ `bigint` (`start_time`, `stop_time`, `last_seen` usw.) sind Unix-Zeitstempel in Sekunden.
 
@@ -34,6 +35,7 @@ Das ER-Diagramm mit allen Spalten und Fremdschlüsseln steht in [database-er-dia
 | `searchtimer` | Such-Timer | GUI, REST `updatesearchtimer` |
 | `status` | Schlüssel-Wert-Speicher für den Anwendungszustand | verschiedene Jobs |
 | `debug_grabber_xml` | letzte Eingabe der internen Grabber zur Fehlersuche | `insert_epg_internalgrabber1/2` |
+| `recordings` | Aufnahmen aus `recording.dir` | Job `Recordings` |
 
 ## EPG-Quellen
 
@@ -263,6 +265,38 @@ Letzte Eingabe der internen Grabber zur Fehlersuche, eine Zeile je Grabber. Bei 
 |---|---|
 | `grabber` | `internal1` (web.magentatv.de) oder `internal2` (sample1) |
 | `value` | zuletzt verarbeitete Eingabe als JSON-Text |
+
+### recordings
+
+Aufnahmen aus dem Verzeichnis `recording.dir` (siehe README), eine Zeile je `.rec`-Verzeichnis. Die Tabelle ist ein Abbild des Verzeichnisses: Der Job `Recordings` liest es nach dem Start und dann alle `recording.waittime` Minuten ein und ruft `update_recordings(json)` auf. Neue Aufnahmen werden angelegt, vorhandene aktualisiert (die `id` bleibt), verschwundene gelöscht. Ist das Verzeichnis nicht erreichbar, bleibt die Tabelle unverändert. Gelöschte Aufnahmen (`*.del`) werden übersprungen. Gelesen wird sie von `get_recordings()` für die GUI. `get_recordings_name_mismatch()` (`V8__recordings_name_mismatch.sql`) liefert die Aufnahmen, deren Titel und Kurztext in `eplists` stehen, deren Name aber nicht dem Schema aus `create_searchtimer_filename` entspricht, jeweils mit dem erwarteten Namen.
+
+| Spalte | Bedeutung |
+|---|---|
+| `path` | Pfad des `.rec`-Verzeichnisses relativ zu `recording.dir`, eindeutig |
+| `name`, `folder`, `title` | Name wie im VDR (Ordner durch `~` getrennt), Ordner und letzter Namensteil. Kodierte Zeichen im Verzeichnisnamen (`_`, `#XX`) sind zurückübersetzt |
+| `edited` | geschnittene Aufnahme (Name beginnt mit `%`) |
+| `pes` | altes Format (VDR vor 1.7, `*.vdr`-Dateien) |
+| `start_time` | Beginn laut Verzeichnisname, lokale Zeit des VDR (`timestamp` ohne Zeitzone) |
+| `channel_number`, `resume_id` | aus dem Verzeichnisnamen (nur neues Format) |
+| `priority`, `lifetime` | aus der info-Datei, im alten Format aus dem Verzeichnisnamen |
+| `has_info` | eine info-Datei war vorhanden |
+| `channel_id`, `channel_name` | info `C` |
+| `event_id`, `event_start`, `event_duration`, `table_id`, `version` | info `E`. `event_start` als Unix-Zeitstempel, `event_duration` in Sekunden |
+| `info_title`, `short_text`, `description` | info `T`, `S`, `D` (`\|` als Zeilenumbruch) |
+| `genres`, `parental_rating` | info `G` (DVB-Genre-Bytes) und `R` |
+| `components` | info `X` als JSON-Array mit `stream`, `type`, `language`, `description` |
+| `vps` | info `V`, Unix-Zeitstempel |
+| `fps`, `frame_parameters` | info `F`: Framerate und weitere Angaben (VDR 2.7: Breite, Höhe, Scan-Typ, Seitenverhältnis) |
+| `errors` | info `O`: Fehler bei der Aufnahme |
+| `aux` | info `@`: Zusatzdaten von Plugins, z.B. epgsearch |
+| `info_unknown` | alle übrigen info-Zeilen als JSON, nach Kennbuchstabe |
+| `video_files`, `video_size` | Anzahl und Größe in Bytes der Videodateien |
+| `frames`, `length` | Frames laut `index`, Länge in Sekunden (Frames / Framerate) |
+| `resume_frame` | Wiedergabeposition aus `resume` |
+| `marks` | Schnittmarken als JSON-Array mit `position`, `offset` (Sekunden), `comment` |
+| `recording` | Aufnahme läuft gerade (Datei `.timer` vorhanden) |
+| `other_files` | alle übrigen Dateien mit Größe als JSON |
+| `first_seen`, `last_seen` | erstes und letztes Einlesen |
 
 ## Zusammengesetzte Typen
 

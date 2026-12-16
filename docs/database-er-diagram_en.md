@@ -215,6 +215,50 @@ erDiagram
         text grabber
         text value
     }
+    recordings {
+        int id PK
+        text path UK
+        text name
+        text folder
+        text title
+        bool edited
+        bool pes
+        timestamp start_time
+        int channel_number
+        int resume_id
+        int priority
+        int lifetime
+        bool has_info
+        text channel_id
+        text channel_name
+        bigint event_id
+        bigint event_start
+        int event_duration
+        int table_id
+        int version
+        text info_title
+        text short_text
+        text description
+        int_array genres
+        int parental_rating
+        jsonb components
+        bigint vps
+        double fps
+        text frame_parameters
+        int errors
+        text aux
+        jsonb info_unknown
+        int video_files
+        bigint video_size
+        bigint frames
+        int length
+        bigint resume_frame
+        jsonb marks
+        bool recording
+        jsonb other_files
+        timestamptz first_seen
+        timestamptz last_seen
+    }
 
     vdrs {
         int id PK

@@ -7,6 +7,7 @@ This overview describes all tables of the database. They are defined in the Flyw
 - `V1__create_table.sql`: base tables and composite types
 - `V2__searchtimer_tables.sql`: search timers
 - `V5__helper_functions.sql`: helper tables for overlaps and gaps
+- `V7__recordings.sql`: recordings
 
 The tables are in the schema set by `DB_SCHEMA` and have no prefix. Times of type `bigint` (`start_time`, `stop_time`, `last_seen` etc.) are Unix timestamps in seconds.
 
@@ -34,6 +35,7 @@ The ER diagram with all columns and foreign keys is in [database-er-diagram_en.m
 | `searchtimer` | Search timers | GUI, REST `updatesearchtimer` |
 | `status` | Key-value store for application state | various jobs |
 | `debug_grabber_xml` | Last input of the internal grabbers, for debugging | `insert_epg_internalgrabber1/2` |
+| `recordings` | Recordings from `recording.dir` | Job `Recordings` |
 
 ## EPG sources
 
@@ -263,6 +265,38 @@ Last input of the internal grabbers, for debugging, one row per grabber. Each ru
 |---|---|
 | `grabber` | `internal1` (web.magentatv.de) or `internal2` (sample1) |
 | `value` | Last processed input as JSON text |
+
+### recordings
+
+Recordings in the directory `recording.dir` (see README), one row per `.rec` directory. The table mirrors the directory: the job `Recordings` reads it after the start and then every `recording.waittime` minutes and calls `update_recordings(json)`. New recordings are inserted, existing ones updated (the `id` stays), vanished ones deleted. If the directory cannot be reached, the table stays unchanged. Deleted recordings (`*.del`) are skipped. The GUI reads it with `get_recordings()`. `get_recordings_name_mismatch()` (`V8__recordings_name_mismatch.sql`) returns the recordings whose title and short text appear in `eplists`, but whose name does not follow the scheme of `create_searchtimer_filename`, each with the expected name.
+
+| Column | Meaning |
+|---|---|
+| `path` | Path of the `.rec` directory relative to `recording.dir`, unique |
+| `name`, `folder`, `title` | Name as in VDR (folders separated by `~`), folder and last part of the name. Encoded characters in the directory name (`_`, `#XX`) are decoded |
+| `edited` | Cut recording (name starts with `%`) |
+| `pes` | Old format (VDR before 1.7, `*.vdr` files) |
+| `start_time` | Start from the directory name, local time of the VDR (`timestamp` without time zone) |
+| `channel_number`, `resume_id` | From the directory name (new format only) |
+| `priority`, `lifetime` | From the info file, in the old format from the directory name |
+| `has_info` | An info file was present |
+| `channel_id`, `channel_name` | info `C` |
+| `event_id`, `event_start`, `event_duration`, `table_id`, `version` | info `E`. `event_start` as Unix timestamp, `event_duration` in seconds |
+| `info_title`, `short_text`, `description` | info `T`, `S`, `D` (`\|` as line break) |
+| `genres`, `parental_rating` | info `G` (DVB genre bytes) and `R` |
+| `components` | info `X` as JSON array with `stream`, `type`, `language`, `description` |
+| `vps` | info `V`, Unix timestamp |
+| `fps`, `frame_parameters` | info `F`: frame rate and further values (VDR 2.7: width, height, scan type, aspect ratio) |
+| `errors` | info `O`: errors during the recording |
+| `aux` | info `@`: additional data of plugins, e.g. epgsearch |
+| `info_unknown` | All other info lines as JSON, by key letter |
+| `video_files`, `video_size` | Number and size in bytes of the video files |
+| `frames`, `length` | Frames from `index`, length in seconds (frames / frame rate) |
+| `resume_frame` | Resume position from `resume` |
+| `marks` | Cutting marks as JSON array with `position`, `offset` (seconds), `comment` |
+| `recording` | Recording is running (file `.timer` present) |
+| `other_files` | All other files with their size as JSON |
+| `first_seen`, `last_seen` | First and last scan |
 
 ## Composite types
 

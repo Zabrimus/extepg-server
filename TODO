@@ -1,0 +1,11 @@
+Es gibt jetzt den Menupunkt 'Aufnahmen'. So weit so gut. Es wird alles angezeigt und man kann einstellen,
+ob man der Filename dem aktuellen Standard aus create_searchtimer_filename() entspricht und wie der Filename
+aussehen sollte.
+
+Aber....
+
+Was jetzt? Aufnahmen löschen? Reicht ein ".del" am Filenamen oder muss mehr gemacht werden?
+Was ist mit dem Verschieben von Aufnahmen und/oder dem automatischem Umbenennen?
+Die Aktionen gehen alle am VDR vorbei und würden direkt im Filesystem arbeiten.
+Das Ganze ist auch ein ziemliches Risiko...
+Hmm....Ich habe das Ganze nicht zu Ende gedacht und die Ideen müssen erst reifen.

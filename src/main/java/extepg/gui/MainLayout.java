@@ -99,6 +99,7 @@ public class MainLayout extends AppLayout {
                 new SideNavItem(I18n.t("nav.searchtimer"), SearchTimerGridView.class, VaadinIcon.SEARCH.create()),
                 new SideNavItem(I18n.t("nav.channelmapping"), ChannelMappingGridView.class, VaadinIcon.LIST.create()),
                 new SideNavItem(I18n.t("nav.duplicates"), TimerDuplicateDoneGridView.class, VaadinIcon.COPY.create()),
+                new SideNavItem(I18n.t("nav.recordings"), RecordingGridView.class, VaadinIcon.FILM.create()),
                 new SideNavItem(I18n.t("nav.export"), ExportView.class, VaadinIcon.DOWNLOAD.create()));
         return sideNav;
     }
