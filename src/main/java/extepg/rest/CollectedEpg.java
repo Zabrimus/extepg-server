@@ -66,7 +66,7 @@ public class CollectedEpg {
                            from classify_event_ids(?::jsonb) a
                          """)) {
 
-                ps.setString(1, body);
+                ps.setString(1, RestDb.withoutNul(body));
 
                 try (ResultSet rs = ps.executeQuery()) {
                     result = rs.next() ? rs.getString("rs") : null;
