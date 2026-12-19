@@ -5,6 +5,7 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.applayout.AppLayout;
 import com.vaadin.flow.component.applayout.DrawerToggle;
 import com.vaadin.flow.component.html.H1;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
@@ -16,6 +17,7 @@ import com.vaadin.flow.component.sidenav.SideNavItem;
 import com.vaadin.flow.router.Layout;
 import com.vaadin.flow.server.VaadinSession;
 import extepg.i18n.Messages;
+import org.eclipse.microprofile.config.ConfigProvider;
 
 import java.util.Locale;
 
@@ -35,6 +37,13 @@ public class MainLayout extends AppLayout {
 
         H1 title = new H1("ExtEPG");
         title.getStyle().set("font-size", "1.125rem").set("margin", "0");
+
+        // Server-Version neben dem Titel (quarkus.application.version, beim Release aus dem Tag gesetzt)
+        Span version = new Span(serverVersion());
+        version.getStyle().set("font-size", "0.75rem").set("opacity", "0.7").set("white-space", "nowrap");
+        HorizontalLayout titleBox = new HorizontalLayout(title, version);
+        titleBox.setAlignItems(FlexComponent.Alignment.BASELINE);
+        titleBox.getStyle().set("gap", "0.4rem").set("flex-shrink", "0");
 
         SideNav nav = getSideNav();
         nav.getStyle().set("margin", "var(--vaadin-gap-s)");
@@ -62,7 +71,11 @@ public class MainLayout extends AppLayout {
         header.setWidthFull();
         header.getStyle().set("gap", "0.25rem");
 
-        addToNavbar(toggle, title, header, createLanguageSelect());
+        addToNavbar(toggle, titleBox, header, createLanguageSelect());
+    }
+
+    static String serverVersion() {
+        return ConfigProvider.getConfig().getOptionalValue("quarkus.application.version", String.class).orElse("");
     }
 
     private static Select<Locale> createLanguageSelect() {
@@ -99,6 +112,7 @@ public class MainLayout extends AppLayout {
                 new SideNavItem(I18n.t("nav.searchtimer"), SearchTimerGridView.class, VaadinIcon.SEARCH.create()),
                 new SideNavItem(I18n.t("nav.channelmapping"), ChannelMappingGridView.class, VaadinIcon.LIST.create()),
                 new SideNavItem(I18n.t("nav.duplicates"), TimerDuplicateDoneGridView.class, VaadinIcon.COPY.create()),
+                new SideNavItem(I18n.t("nav.vdrs"), VdrGridView.class, VaadinIcon.SERVER.create()),
                 new SideNavItem(I18n.t("nav.export"), ExportView.class, VaadinIcon.DOWNLOAD.create()));
         return sideNav;
     }

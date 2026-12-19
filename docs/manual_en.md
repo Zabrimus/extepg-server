@@ -11,12 +11,13 @@ The server collects EPG from several sources, merges it and passes it on to the 
 
 1. **EPG of the VDRs:** The plugin `vdr-plugin-extepg` reports the EPG the VDR receives itself.
 2. **External sources:** XMLTV files from external grabbers and the two internal grabbers.
-3. **Merging:** About every three minutes the server merges the sources per VDR channel, but only for
+3. **Merging:** About every ten minutes the server merges the sources per VDR channel, but only for
    channels whose EPG or mapping has changed since. Which source belongs to which
    channel is set by the [channel mapping](#channel-mapping). Season and episode are added from the episode lists of
    eplists.de.
 4. **Search timers:** Right after that the [search timers](#search-timers) run and create timers for matching
-   programmes.
+   programmes. If neither the EPG nor a search timer or timer has changed since the last run, the run is skipped, but
+   they run again after one hour at the latest.
 5. **VDR:** The VDRs fetch the merged EPG and the timer changes.
 
 Timers are synchronised with the VDRs about every 20 seconds. Changes in the web interface therefore reach the VDR
@@ -25,7 +26,7 @@ shortly, but not instantly.
 ## General use
 
 The web interface is available at `http://<server>:8080/`. The menu is on the left (☰ shows and hides it), the
-buttons of the current page are at the top.
+buttons of the current page are at the top. The server version is shown next to the title *ExtEPG*.
 
 - **Language:** English or German. Initially the browser's language is used; it can be switched at the top right.
   The choice is stored in the browser.
@@ -35,7 +36,7 @@ buttons of the current page are at the top.
   limit the list to the entries of one VDR. It works together with the search field; the ✕ removes it again.
 - **Sorting:** Clicking a column header with arrows sorts by that column.
 - **Refresh:** The timer and search timer overviews update themselves when something changes, also through a VDR or a
-  search timer run. Channel mapping and timer duplicates have a *Refresh* button for this.
+  search timer run. Channel mapping, timer duplicates and VDRs have a *Refresh* button for this.
 
 ## Timers
 
@@ -282,6 +283,20 @@ Columns: VDR, channel, start, end, title, subtitle and episode (`S01E05`, `??` =
 Entries are not deleted automatically. Deleting makes sense if a programme should be recorded again, e.g. because the
 recording failed: select the entries, *Delete selected*. At the next run the search timer creates a timer again, if the
 programme is still in the EPG.
+
+## VDRs
+
+All VDRs that have registered with the server at least once.
+
+| Column | Meaning |
+|---|---|
+| VDR | Name of the VDR (`SVDRPHostName`) |
+| Status | *online* if the VDR has reported within the last 20 minutes, otherwise *offline* |
+| Last seen | last registration, in the VDR's time zone. The server updates it only every 5 minutes |
+| Plugin version | version of `vdr-plugin-extepg`. *unknown (older plugin)*: the plugin does not send its version yet |
+| Address | host and port of the HTTP server in the plugin, used by the server to reach the VDR |
+| Time zone | time zone of the VDR |
+| Margin before / after | recording margins in minutes, as set in the VDR |
 
 ## Export
 

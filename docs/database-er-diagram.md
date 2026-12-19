@@ -228,6 +228,7 @@ erDiagram
         bigint last_seen
         int margin_start
         int margin_stop
+        text plugin_version
     }
 
     timers {

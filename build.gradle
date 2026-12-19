@@ -43,7 +43,7 @@ dependencies {
 }
 
 group = 'extepg'
-version = '0.1'
+version = '0.4'
 
 java {
     sourceCompatibility = JavaVersion.VERSION_21

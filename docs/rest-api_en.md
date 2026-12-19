@@ -45,7 +45,7 @@ An OpenAPI description is available at `/q/openapi` (YAML, `?format=json` for JS
 
 ### GET /extepg/hello
 
-A VDR registers with the server or updates its data. The plugin calls this endpoint regularly: every 10 minutes from the channel or hello thread, after a failure already after 30 seconds, and additionally before each timer sync (every 20 seconds). The plugin sends channels, timers and `collectedepg` only after a successful `hello`. It calls the procedure `update_vdr(name, host, port, tz)`, which creates or updates the entry in `vdrs` and sets `last_seen` to the current time.
+A VDR registers with the server or updates its data. The plugin calls this endpoint regularly: every 10 minutes from the channel or hello thread, after a failure already after 30 seconds, and additionally before each timer sync (every 20 seconds). The plugin sends channels, timers and `collectedepg` only after a successful `hello`. It calls the procedure `update_vdr(name, host, port, tz, plugin_version)`, which creates or updates the entry in `vdrs` and sets `last_seen` to the current time.
 
 Query parameters:
 
@@ -55,6 +55,7 @@ Query parameters:
 | `host` | yes | Host or IP at which the server reaches the VDR. Only `[A-Za-z0-9.-]+` is allowed |
 | `port` | yes | Port of the plugin's HTTP server, 1–65535 |
 | `tz` | yes | Time zone of the VDR as IANA ID, e.g. `Europe/Berlin`. Offsets such as `+01:00` or `UTC+1` are rejected. Needed for the dates in `gettimerupdates` and the time filters of the search timers |
+| `version` | no | Plugin version, stored in `vdrs.plugin_version` and shown in the GUI under *VDRs*. Allowed are `[A-Za-z0-9._+~-]`, at most 32 characters; an invalid value is discarded (the registration still succeeds). Older plugins do not send it |
 
 Responses:
 - `200`: stored.

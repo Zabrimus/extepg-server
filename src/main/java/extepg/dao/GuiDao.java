@@ -510,6 +510,29 @@ public class GuiDao {
         }
     }
 
+    /** Alle VDRs, die sich schon einmal beim Server angemeldet haben. */
+    public List<VdrInfoModel> getVdrInfos() {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("""
+                     select name, host, port, tz, last_seen, margin_start, margin_stop, plugin_version
+                       from vdrs
+                      order by upper(name)
+                     """);
+             ResultSet rs = ps.executeQuery()) {
+
+            List<VdrInfoModel> vdrs = new ArrayList<>();
+            while (rs.next()) {
+                vdrs.add(new VdrInfoModel(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getLong(5), rs.getObject(6, Integer.class), rs.getObject(7, Integer.class),
+                        rs.getString(8)));
+            }
+            return vdrs;
+        } catch (SQLException e) {
+            Log.error("Error executing SQL statement", e);
+            throw new LocalizedException("error.data.read", e, e.getMessage());
+        }
+    }
+
     public List<TimerDuplicateDoneModel> getTimerDuplicateDone() {
         return readJsonList("select get_timer_duplicate_done()", Mapper::toTimerDuplicateDoneModelList);
     }

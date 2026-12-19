@@ -11,11 +11,13 @@ Der Server sammelt EPG aus mehreren Quellen, führt es zusammen und gibt es an d
 
 1. **EPG der VDRs:** Das Plugin `vdr-plugin-extepg` meldet das EPG, das der VDR selbst empfängt.
 2. **Externe Quellen:** XMLTV-Dateien externer Grabber und die beiden internen Grabber.
-3. **Zusammenführen:** Etwa alle drei Minuten führt der Server die Quellen je VDR-Kanal zusammen, und zwar
+3. **Zusammenführen:** Etwa alle zehn Minuten führt der Server die Quellen je VDR-Kanal zusammen, und zwar
    nur für Kanäle, deren EPG oder Zuordnung sich seitdem geändert hat. Welche Quelle zu
    welchem Kanal gehört, legt die [Kanalzuordnung](#kanalzuordnung) fest. Staffel und Folge werden mit den
    Episodenlisten von eplists.de ergänzt.
-4. **Suchtimer:** Direkt danach laufen die [Suchtimer](#suchtimer) und legen für passende Sendungen Timer an.
+4. **Suchtimer:** Direkt danach laufen die [Suchtimer](#suchtimer) und legen für passende Sendungen Timer an. Hat sich
+   seit dem letzten Lauf weder das EPG noch ein Suchtimer oder Timer geändert, fällt der Lauf aus, spätestens nach einer
+   Stunde laufen sie aber wieder.
 5. **VDR:** Die VDRs holen sich das zusammengeführte EPG und die Timer-Änderungen ab.
 
 Timer werden etwa alle 20 Sekunden mit den VDRs abgeglichen. Änderungen in der Oberfläche kommen also nicht sofort,
@@ -24,7 +26,7 @@ aber zeitnah im VDR an.
 ## Bedienung allgemein
 
 Die Oberfläche ist unter `http://<server>:8080/` erreichbar. Links ist das Menü (über ☰ ein- und ausklappbar), oben die
-Knöpfe der jeweiligen Seite.
+Knöpfe der jeweiligen Seite. Neben dem Titel *ExtEPG* steht die Version des Servers.
 
 - **Sprache:** Deutsch oder Englisch. Zu Beginn gilt die Sprache des Browsers, oben rechts lässt sie sich umschalten.
   Die Wahl wird im Browser gespeichert.
@@ -35,8 +37,8 @@ Knöpfe der jeweiligen Seite.
   Wunsch nur die Einträge eines VDR. Sie wirkt zusammen mit dem Suchfeld, das ✕ hebt sie wieder auf.
 - **Sortieren:** Ein Klick auf einen Spaltenkopf mit Pfeilen sortiert nach dieser Spalte.
 - **Aktualisierung:** Die Übersichten für Timer und Suchtimer aktualisieren sich selbst, wenn sich etwas ändert, auch
-  durch einen VDR oder einen Suchtimer-Lauf. Bei Kanalzuordnung und Timer-Duplikaten gibt es dafür einen Knopf
-  *Aktualisieren*.
+  durch einen VDR oder einen Suchtimer-Lauf. Bei Kanalzuordnung, Timer-Duplikaten und VDRs gibt es dafür einen
+  Knopf *Aktualisieren*.
 
 ## Timer
 
@@ -292,6 +294,20 @@ Spalten: VDR, Kanal, Start, Ende, Titel, Untertitel und Folge (`S01E05`, `??` = 
 Einträge werden nicht automatisch gelöscht. Löschen ist sinnvoll, wenn eine Sendung erneut aufgenommen werden soll,
 z.B. weil die Aufnahme misslungen ist: Einträge auswählen, *Ausgewählte löschen*. Beim nächsten Lauf legt der
 Suchtimer wieder einen Timer an, sofern die Sendung noch einmal im EPG steht.
+
+## VDRs
+
+Alle VDRs, die sich schon einmal beim Server angemeldet haben.
+
+| Spalte | Bedeutung |
+|---|---|
+| VDR | Name des VDR (`SVDRPHostName`) |
+| Status | *online*, wenn sich der VDR in den letzten 20 Minuten gemeldet hat, sonst *offline* |
+| Zuletzt gemeldet | letzte Anmeldung, in der Zeitzone des VDR. Der Server schreibt sie nur alle 5 Minuten fort |
+| Plugin-Version | Version von `vdr-plugin-extepg`. *unbekannt (älteres Plugin)*: das Plugin schickt seine Version noch nicht mit |
+| Adresse | Host und Port des HTTP-Servers im Plugin, über die der Server den VDR erreicht |
+| Zeitzone | Zeitzone des VDR |
+| Vorlauf / Nachlauf | Vor- und Nachlaufzeit für Aufnahmen in Minuten, wie im VDR eingestellt |
 
 ## Export
 

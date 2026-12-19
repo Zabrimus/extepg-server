@@ -1747,7 +1747,11 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE OR REPLACE PROCEDURE update_vdr(n text, h text, p text, t text)  AS $$
+-- V18: Plugin-Version als 5. Parameter; die alte Fassung mit 4 Parametern muss weg, sonst wäre ein Aufruf mit
+-- 4 Argumenten mehrdeutig
+DROP PROCEDURE IF EXISTS update_vdr(text, text, text, text);
+-- pv: Version des Plugins, NULL bei älteren Plugins ohne Versionsangabe
+CREATE OR REPLACE PROCEDURE update_vdr(n text, h text, p text, t text, pv text DEFAULT NULL)  AS $$
 BEGIN
     -- der VDR meldet sich alle 20 Sekunden: last_seen nur alle 5 Minuten fortschreiben. Erst ändern, nur für
     -- einen neuen VDR einfügen (ON CONFLICT DO UPDATE würde die Zeile bei jeder Meldung sperren und damit schreiben).
@@ -1755,15 +1759,16 @@ BEGIN
        SET last_seen = extract(epoch from now()),
            host = h,
            port = p,
-           tz   = t
+           tz   = t,
+           plugin_version = pv
      WHERE name = n
-       AND ((host, port, tz) IS DISTINCT FROM (h, p, t)
+       AND ((host, port, tz, plugin_version) IS DISTINCT FROM (h, p, t, pv)
             OR last_seen < extract(epoch from now()) - 300);
 
     -- vorher prüfen: ein INSERT ... ON CONFLICT holt auch bei vorhandenem VDR eine neue id aus der Sequenz
     IF NOT FOUND AND NOT EXISTS (SELECT 1 FROM vdrs WHERE name = n) THEN
-        INSERT INTO vdrs (name, host, port, tz, last_seen)
-        VALUES (n, h, p, t, extract(epoch from now()))
+        INSERT INTO vdrs (name, host, port, tz, last_seen, plugin_version)
+        VALUES (n, h, p, t, extract(epoch from now()), pv)
         ON CONFLICT (name) DO NOTHING;
     END IF;
 END;

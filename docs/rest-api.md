@@ -45,7 +45,7 @@ Eine OpenAPI-Beschreibung liegt unter `/q/openapi` (YAML, mit `?format=json` als
 
 ### GET /extepg/hello
 
-Ein VDR meldet sich beim Server an oder aktualisiert seine Daten. Das Plugin ruft den Endpunkt regelmäßig auf: alle 10 Minuten aus dem Kanal- bzw. Hello-Thread, nach einem Fehlschlag schon nach 30 Sekunden, und zusätzlich vor jedem Timer-Abgleich (alle 20 Sekunden). Erst nach einem erfolgreichen `hello` sendet das Plugin Kanäle, Timer und `collectedepg`. Ruft die Prozedur `update_vdr(name, host, port, tz)` auf. Sie legt den Eintrag in `vdrs` an oder aktualisiert ihn, `last_seen` wird dabei auf die aktuelle Zeit gesetzt.
+Ein VDR meldet sich beim Server an oder aktualisiert seine Daten. Das Plugin ruft den Endpunkt regelmäßig auf: alle 10 Minuten aus dem Kanal- bzw. Hello-Thread, nach einem Fehlschlag schon nach 30 Sekunden, und zusätzlich vor jedem Timer-Abgleich (alle 20 Sekunden). Erst nach einem erfolgreichen `hello` sendet das Plugin Kanäle, Timer und `collectedepg`. Ruft die Prozedur `update_vdr(name, host, port, tz, plugin_version)` auf. Sie legt den Eintrag in `vdrs` an oder aktualisiert ihn, `last_seen` wird dabei auf die aktuelle Zeit gesetzt.
 
 Query-Parameter:
 
@@ -55,6 +55,7 @@ Query-Parameter:
 | `host` | ja | Host oder IP, unter der der Server den VDR erreicht. Nur `[A-Za-z0-9.-]+` erlaubt |
 | `port` | ja | Port des HTTP-Servers im Plugin, 1–65535 |
 | `tz` | ja | Zeitzone des VDR als IANA-ID, z. B. `Europe/Berlin`. Offsets wie `+01:00` oder `UTC+1` werden abgelehnt. Wird für die Datumsangaben in `gettimerupdates` und die Zeitfilter der Such-Timer gebraucht |
+| `version` | nein | Version des Plugins, wird in `vdrs.plugin_version` gespeichert und in der GUI unter *VDRs* angezeigt. Erlaubt sind `[A-Za-z0-9._+~-]`, höchstens 32 Zeichen; ein ungültiger Wert wird verworfen (die Anmeldung gelingt trotzdem). Ältere Plugins schicken ihn nicht |
 
 Antworten:
 - `200`: gespeichert.

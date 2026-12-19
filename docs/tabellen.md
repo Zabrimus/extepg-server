@@ -22,6 +22,7 @@ Bestehende Installationen wurden mit den einzelnen Migrationen aufgebaut und wer
 - `V15__reapply_v9_to_v12.sql`: V9 bis V12 erneut anwenden (Server, auf denen ein früher Stand von V9 lief)
 - `V16__stop_time_indexes.sql`: Indizes auf `stop_time` in `epg_merge`, `xmltv_epg` und `vdr_epg`, damit das Aufräumen abgelaufener Sendungen nicht jedes Mal die ganzen Tabellen liest
 - `V17__change_counters.sql`: Änderungszähler (`epg_merge_change_seq`, `searchtimer_input_change_seq`, UNLOGGED). Trigger in `R__1_functions.sql` erhöhen sie bei Änderungen an `epg_merge`, an Kanälen in `channel_mapping` bzw. an `searchtimer`, `timers` und `timer_duplicate_done`; der EPG-Zyklus überspringt Fingerprint, `fill_categories` und Suchtimer, solange sie sich nicht ändern
+- `V18__vdr_plugin_version.sql`: Spalte `vdrs.plugin_version` für die Plugin-Version aus `hello`
 
 Die Tabellen liegen im Schema aus `DB_SCHEMA` und haben kein Präfix. Zeitangaben vom Typ `bigint` (`start_time`, `stop_time`, `last_seen` usw.) sind Unix-Zeitstempel in Sekunden.
 
@@ -219,6 +220,7 @@ Registrierte VDRs. Eindeutig über `name`.
 | `tz` | Zeitzone des VDR |
 | `last_seen` | letzter `hello`-Aufruf |
 | `margin_start`, `margin_stop` | Vor- und Nachlaufzeit aus `updatemargins` |
+| `plugin_version` | Version des Plugins aus `hello`, `NULL` bei älteren Plugins |
 
 ### timers
 
