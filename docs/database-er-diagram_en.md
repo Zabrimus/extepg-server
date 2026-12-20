@@ -229,6 +229,11 @@ erDiagram
         int margin_start
         int margin_stop
         text plugin_version
+        text mac
+        bigint wol_attempt_at
+        integer wol_timers
+        text wol_error
+        integer wol_timer_id
     }
 
     timers {

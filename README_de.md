@@ -88,6 +88,9 @@ Diese Datei enthält die Konfiguration für die PostgreSQL-Datenbank und den int
 | `grabber.sample1.waittime` | Wartezeit in Stunden, default 24, mindestens 6 |
 | `grabber.debug` | `enabled`: letzte Eingabe der internen Grabber in `debug_grabber_xml` speichern (Fehlersuche), default disabled |
 | `eplist.waittime` | Prüfintervall für eplists.de in Tagen, default 7, mindestens 3 |
+| `wol` | `enabled`: VDRs per Wake-on-LAN wecken, wenn für sie neue Timer angelegt wurden (in der Oberfläche oder von einem Suchtimer), default disabled. Voraussetzung: das Plugin meldet die MAC-Adresse (ab Plugin 0.5), Server und VDR im selben Netzsegment, WOL im BIOS und an der Netzwerkkarte des VDR eingeschaltet (`ethtool -s <if> wol g`) |
+| `wol.broadcast` | Zieladresse der Magic Packets, default `255.255.255.255`. Bei mehreren Netzen die Broadcast-Adresse des VDR-Netzes, z. B. `192.168.178.255` |
+| `wol.port` | UDP-Port der Magic Packets, default 9 |
 
 Die Grabber-Schalter und Wartezeiten lassen sich auch in der Web-Oberfläche unter *Datenquellen* ändern. Dort
 geänderte Werte werden in der Datenbank gespeichert und haben danach Vorrang vor dieser Datei, bis sie dort mit
@@ -106,6 +109,7 @@ grabber.sample1=disabled
 grabber.sample1.waittime=24
 grabber.debug=disabled
 eplist.waittime=7
+wol=disabled
 ```
 
 ### /etc/extepg/channelmap.conf

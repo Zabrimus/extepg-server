@@ -514,7 +514,8 @@ public class GuiDao {
     public List<VdrInfoModel> getVdrInfos() {
         try (Connection con = dataSource.getConnection();
              PreparedStatement ps = con.prepareStatement("""
-                     select name, host, port, tz, last_seen, margin_start, margin_stop, plugin_version
+                     select name, host, port, tz, last_seen, margin_start, margin_stop, plugin_version, mac,
+                            wol_attempt_at, wol_timers, wol_error
                        from vdrs
                       order by upper(name)
                      """);
@@ -524,7 +525,8 @@ public class GuiDao {
             while (rs.next()) {
                 vdrs.add(new VdrInfoModel(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
                         rs.getLong(5), rs.getObject(6, Integer.class), rs.getObject(7, Integer.class),
-                        rs.getString(8)));
+                        rs.getString(8), rs.getString(9), rs.getObject(10, Long.class), rs.getObject(11, Integer.class),
+                        rs.getString(12)));
             }
             return vdrs;
         } catch (SQLException e) {

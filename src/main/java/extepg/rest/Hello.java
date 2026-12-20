@@ -9,6 +9,7 @@ import org.jboss.resteasy.reactive.RestQuery;
 import org.jboss.resteasy.reactive.RestResponse;
 
 import java.time.ZoneId;
+import java.util.Locale;
 
 
 @Path("/hello")
@@ -45,11 +46,32 @@ public class Hello {
         return version;
     }
 
+    /**
+     * MAC-Adresse der Netzwerkkarte des VDR, normiert auf aa:bb:cc:dd:ee:ff (für Wake-on-LAN). Wie bei der Version
+     * werden ungültige Werte verworfen statt die Anmeldung abzulehnen; ältere Plugins schicken keine MAC.
+     */
+    static String macAddress(String mac) {
+        if (mac == null || mac.isBlank()) {
+            return null;
+        }
+        String normalized = mac.trim().toLowerCase(Locale.ROOT).replace('-', ':');
+        if (!normalized.matches("[0-9a-f]{2}(:[0-9a-f]{2}){5}")) {
+            Log.warnf("ignored invalid MAC address in hello: %s", mac);
+            return null;
+        }
+        // 00:00:00:00:00:00 (z.B. Loopback) und Multicast-Adressen (niedrigstes Bit im ersten Byte) taugen nicht zum Wecken
+        if (normalized.equals("00:00:00:00:00:00") || (Integer.parseInt(normalized.substring(0, 2), 16) & 1) != 0) {
+            Log.warnf("ignored unusable MAC address in hello: %s", mac);
+            return null;
+        }
+        return normalized;
+    }
+
     @GET
     @RunOnVirtualThread
     public RestResponse<Void> getHello(@RestQuery String machineName, @RestQuery String host, @RestQuery String port,
-                                       @RestQuery String tz, @RestQuery String version) {
-        Log.tracef("received hello from %s,%s:%s,%s,%s", machineName, host, port, tz, version);
+                                       @RestQuery String tz, @RestQuery String version, @RestQuery String mac) {
+        Log.tracef("received hello from %s,%s:%s,%s,%s,%s", machineName, host, port, tz, version, mac);
 
         if (machineName == null || machineName.isBlank()) {
             Log.warn("rejected hello without machineName");
@@ -67,12 +89,14 @@ public class Hello {
         }
 
         String pluginVersion = pluginVersion(version);
-        return db.callForResponse("update_vdr", "call update_vdr(?,?,?,?,?)", false, cs -> {
+        String macAddress = macAddress(mac);
+        return db.callForResponse("update_vdr", "call update_vdr(?,?,?,?,?,?)", false, cs -> {
             cs.setString(1, machineName);
             cs.setString(2, host);
             cs.setString(3, port);
             cs.setString(4, tz);
             cs.setString(5, pluginVersion);
+            cs.setString(6, macAddress);
         });
     }
 }

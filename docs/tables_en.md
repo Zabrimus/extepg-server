@@ -23,6 +23,8 @@ Existing installations were built with the individual migrations and are still u
 - `V16__stop_time_indexes.sql`: indexes on `stop_time` in `epg_merge`, `xmltv_epg` and `vdr_epg`, so that removing expired events does not read the whole tables every time
 - `V17__change_counters.sql`: change counters (`epg_merge_change_seq`, `searchtimer_input_change_seq`, UNLOGGED). Triggers in `R__1_functions.sql` increment them on changes to `epg_merge`, to channels in `channel_mapping`, and to `searchtimer`, `timers` and `timer_duplicate_done`; the EPG cycle skips the fingerprint, `fill_categories` and the search timers as long as they do not change
 - `V18__vdr_plugin_version.sql`: column `vdrs.plugin_version` for the plugin version from `hello`
+- `V19__vdr_mac.sql`: column `vdrs.mac` for the MAC address from `hello` (Wake-on-LAN)
+- `V20__vdr_wol.sql`: columns `vdrs.wol_*` for the last Wake-on-LAN attempt
 
 The tables are in the schema set by `DB_SCHEMA` and have no prefix. Times of type `bigint` (`start_time`, `stop_time`, `last_seen` etc.) are Unix timestamps in seconds.
 
@@ -221,6 +223,11 @@ Registered VDRs. Unique on `name`.
 | `last_seen` | Last `hello` call |
 | `margin_start`, `margin_stop` | Recording margins from `updatemargins` |
 | `plugin_version` | Plugin version from `hello`, `NULL` for older plugins |
+| `mac` | MAC address of the VDR from `hello` (`aa:bb:cc:dd:ee:ff`) for Wake-on-LAN, `NULL` until one was reported. A `hello` without MAC keeps the value |
+| `wol_attempt_at` | Last Wake-on-LAN attempt in epoch seconds, `NULL` = never |
+| `wol_timers` | Number of new timers (status `A`) at the last attempt, `NULL` when woken manually from the web interface |
+| `wol_error` | Error message of the last attempt, `NULL` = packet sent |
+| `wol_timer_id` | Highest `timers.id` a successful wake was sent for. Only a timer with a higher `id` wakes again, also after a server restart |
 
 ### timers
 

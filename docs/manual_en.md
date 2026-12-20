@@ -294,9 +294,16 @@ All VDRs that have registered with the server at least once.
 | Status | *online* if the VDR has reported within the last 20 minutes, otherwise *offline* |
 | Last seen | last registration, in the VDR's time zone. The server updates it only every 5 minutes |
 | Plugin version | version of `vdr-plugin-extepg`. *unknown (older plugin)*: the plugin does not send its version yet |
+| MAC address | network interface the VDR uses to reach the server (or set with `--mac` in the plugin); basis for Wake-on-LAN. *-*: none reported yet, e.g. with older plugins |
+| Wake-on-LAN | *disabled*: `wol` not enabled. *no MAC*: cannot be woken. *ready*: will be woken with the next new timer. *woken* or *failed* with time and number of new timers or *manual*: last wake attempt; on failure the tooltip shows the message, the attempt is repeated with the next timer event |
+| Action | *Wake* sends a magic packet immediately, regardless of new timers and even if `wol` is not enabled. Only with a known MAC address |
 | Address | host and port of the HTTP server in the plugin, used by the server to reach the VDR |
 | Time zone | time zone of the VDR |
 | Margin before / after | recording margins in minutes, as set in the VDR |
+
+With `wol=enabled` in `/etc/extepg/extepg.properties` the server wakes a VDR via Wake-on-LAN as soon as a new timer
+was created for it, in the web interface or by a search timer. This needs a MAC address in this list. A VDR is woken
+only once per new timer, also across server restarts; if it is already running, the packet does no harm. Details in the README.
 
 ## Data sources
 

@@ -305,9 +305,17 @@ Alle VDRs, die sich schon einmal beim Server angemeldet haben.
 | Status | *online*, wenn sich der VDR in den letzten 20 Minuten gemeldet hat, sonst *offline* |
 | Zuletzt gemeldet | letzte Anmeldung, in der Zeitzone des VDR. Der Server schreibt sie nur alle 5 Minuten fort |
 | Plugin-Version | Version von `vdr-plugin-extepg`. *unbekannt (älteres Plugin)*: das Plugin schickt seine Version noch nicht mit |
+| MAC-Adresse | Netzwerkkarte des VDR, über die er den Server erreicht (oder mit `--mac` im Plugin festgelegt); Grundlage für Wake-on-LAN. *-*: noch keine gemeldet, z. B. bei älteren Plugins |
+| Wake-on-LAN | *ausgeschaltet*: `wol` nicht aktiviert. *keine MAC*: kann nicht geweckt werden. *bereit*: wird beim nächsten neuen Timer geweckt. *geweckt* bzw. *fehlgeschlagen* mit Zeit und Anzahl der neuen Timer bzw. *manuell*: letzter Weckversuch; bei einem Fehler zeigt der Tooltip die Meldung, der Versuch wird beim nächsten Timer-Ereignis wiederholt |
+| Aktion | *Wecken* schickt sofort ein Magic Packet, unabhängig von neuen Timern und auch wenn `wol` nicht aktiviert ist. Nur mit bekannter MAC-Adresse |
 | Adresse | Host und Port des HTTP-Servers im Plugin, über die der Server den VDR erreicht |
 | Zeitzone | Zeitzone des VDR |
 | Vorlauf / Nachlauf | Vor- und Nachlaufzeit für Aufnahmen in Minuten, wie im VDR eingestellt |
+
+Mit `wol=enabled` in `/etc/extepg/extepg.properties` weckt der Server einen VDR per Wake-on-LAN, sobald für ihn ein
+neuer Timer angelegt wurde, in der Oberfläche oder von einem Suchtimer. Voraussetzung ist eine MAC-Adresse in dieser
+Liste. Geweckt wird nur einmal je neuem Timer, auch über einen Neustart des Servers hinweg; läuft der VDR schon,
+stört das Paket nicht. Details in der README.
 
 ## Datenquellen
 

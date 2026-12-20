@@ -23,4 +23,25 @@ class HelloTest {
         assertNull(Hello.pluginVersion("1.0 beta"));
         assertNull(Hello.pluginVersion("1".repeat(33)));
     }
+
+    @Test
+    void macAddressIsNormalized() {
+        assertEquals("00:1a:2b:3c:4d:5e", Hello.macAddress("00:1a:2b:3c:4d:5e"));
+        assertEquals("00:1a:2b:3c:4d:5e", Hello.macAddress("00:1A:2B:3C:4D:5E"));
+        assertEquals("00:1a:2b:3c:4d:5e", Hello.macAddress("00-1a-2b-3c-4d-5e"));
+        assertEquals("00:1a:2b:3c:4d:5e", Hello.macAddress(" 00:1a:2b:3c:4d:5e "));
+    }
+
+    @Test
+    void macAddressDiscardsMissingInvalidOrUnusableValues() {
+        assertNull(Hello.macAddress(null));
+        assertNull(Hello.macAddress(""));
+        assertNull(Hello.macAddress("00:1a:2b:3c:4d"));
+        assertNull(Hello.macAddress("00:1a:2b:3c:4d:5e:6f"));
+        assertNull(Hello.macAddress("001a2b3c4d5e"));
+        assertNull(Hello.macAddress("00:1a:2b:3c:4d:zz"));
+        assertNull(Hello.macAddress("00:00:00:00:00:00"));
+        assertNull(Hello.macAddress("01:00:5e:00:00:01"));
+        assertNull(Hello.macAddress("ff:ff:ff:ff:ff:ff"));
+    }
 }

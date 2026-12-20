@@ -1747,11 +1747,14 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- V18: Plugin-Version als 5. Parameter; die alte Fassung mit 4 Parametern muss weg, sonst wäre ein Aufruf mit
--- 4 Argumenten mehrdeutig
+-- V18: Plugin-Version als 5. Parameter, V19: MAC-Adresse als 6. Die älteren Fassungen müssen weg, sonst wäre ein
+-- Aufruf mit 4 bzw. 5 Argumenten mehrdeutig
 DROP PROCEDURE IF EXISTS update_vdr(text, text, text, text);
+DROP PROCEDURE IF EXISTS update_vdr(text, text, text, text, text);
 -- pv: Version des Plugins, NULL bei älteren Plugins ohne Versionsangabe
-CREATE OR REPLACE PROCEDURE update_vdr(n text, h text, p text, t text, pv text DEFAULT NULL)  AS $$
+-- m:  MAC-Adresse (aa:bb:cc:dd:ee:ff), NULL bei älteren Plugins oder wenn das Plugin sie nicht ermitteln konnte.
+--     NULL überschreibt eine bekannte MAC nicht, damit ein vorübergehender Fehler im Plugin sie nicht löscht.
+CREATE OR REPLACE PROCEDURE update_vdr(n text, h text, p text, t text, pv text DEFAULT NULL, m text DEFAULT NULL)  AS $$
 BEGIN
     -- der VDR meldet sich alle 20 Sekunden: last_seen nur alle 5 Minuten fortschreiben. Erst ändern, nur für
     -- einen neuen VDR einfügen (ON CONFLICT DO UPDATE würde die Zeile bei jeder Meldung sperren und damit schreiben).
@@ -1760,15 +1763,17 @@ BEGIN
            host = h,
            port = p,
            tz   = t,
-           plugin_version = pv
+           plugin_version = pv,
+           mac  = coalesce(m, mac)
      WHERE name = n
        AND ((host, port, tz, plugin_version) IS DISTINCT FROM (h, p, t, pv)
+            OR (m IS NOT NULL AND mac IS DISTINCT FROM m)
             OR last_seen < extract(epoch from now()) - 300);
 
     -- vorher prüfen: ein INSERT ... ON CONFLICT holt auch bei vorhandenem VDR eine neue id aus der Sequenz
     IF NOT FOUND AND NOT EXISTS (SELECT 1 FROM vdrs WHERE name = n) THEN
-        INSERT INTO vdrs (name, host, port, tz, last_seen, plugin_version)
-        VALUES (n, h, p, t, extract(epoch from now()), pv)
+        INSERT INTO vdrs (name, host, port, tz, last_seen, plugin_version, mac)
+        VALUES (n, h, p, t, extract(epoch from now()), pv, m)
         ON CONFLICT (name) DO NOTHING;
     END IF;
 END;

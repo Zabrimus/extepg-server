@@ -54,6 +54,23 @@ public class ExtEpgConfigSourceFactory implements ConfigSourceFactory {
         }
     }
 
+    private static int readPort(Properties props, String key, int defaultValue) {
+        String value = props.getProperty(key);
+        if (value == null || value.isBlank()) {
+            return defaultValue;
+        }
+        try {
+            int parsed = Integer.parseInt(value.trim());
+            if (parsed >= 1 && parsed <= 65535) {
+                return parsed;
+            }
+        } catch (NumberFormatException e) {
+            // unten
+        }
+        Log.errorf("%s = '%s' is not a valid port, set default %s", key, value.trim(), defaultValue);
+        return defaultValue;
+    }
+
     @Override
     public Iterable<ConfigSource> getConfigSources(ConfigSourceContext context) {
         Map<String, String> properties = readPropertiesFromConfiguration();
@@ -125,6 +142,12 @@ public class ExtEpgConfigSourceFactory implements ConfigSourceFactory {
         }
 
         result.put("eplist.waittime", String.valueOf(readWaitTime(props, "eplist.waittime", 7, 3)));
+
+        // Wake-on-LAN: VDRs wecken, wenn für sie neue Timer angelegt wurden
+        result.put("wol.enabled", String.valueOf("enabled".equalsIgnoreCase(props.getProperty("wol", "").trim())));
+        String wolBroadcast = props.getProperty("wol.broadcast", "").trim();
+        result.put("wol.broadcast", wolBroadcast.isEmpty() ? "255.255.255.255" : wolBroadcast);
+        result.put("wol.port", String.valueOf(readPort(props, "wol.port", 9)));
 
         result.put("grabber.web.magentatv.de.waittime", String.valueOf(readWaitTime(props, "grabber.web.magentatv.de.waittime", 24, 6)));
 
