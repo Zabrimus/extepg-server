@@ -288,7 +288,8 @@ Key-value store for application state. Unique on `key`. Keys in use:
 | `version` | Schema version, `1` on a fresh install |
 | `last_channel_mapping` | State of the last channel mapping read |
 | `last_eplist` | `Last-Modified` of the last fully imported archive from eplists.de, in milliseconds |
-| other keys | Set with `update_lastgrab(name, ti)`, e.g. the last run of a grabber |
+| `last_grab_internal1`, `last_grab_internal2` | Last fetch of web.magentatv.de or sample1 in seconds, set with `update_lastgrab(name, ti)`. Deleted when the grabber is disabled |
+| `setting.<property>` | Setting changed in the web interface (*Data sources*), e.g. `setting.grabber.sample1` = `true`/`false`, `setting.grabber.sample1.waittime` = hours, `setting.eplist.waittime` = days. Takes precedence over `/etc/extepg/extepg.properties`; remove it with *Reset to file* in the web interface; deleting the row directly needs a server restart |
 
 ### debug_grabber_xml
 

@@ -288,7 +288,8 @@ Schlüssel-Wert-Speicher für den Anwendungszustand. Eindeutig über `key`. Verw
 | `version` | Schemaversion, bei einer Neuinstallation `1` |
 | `last_channel_mapping` | Stand des zuletzt eingelesenen Kanalmappings |
 | `last_eplist` | `Last-Modified` des zuletzt vollständig importierten Archivs von eplists.de, in Millisekunden |
-| weitere Schlüssel | gesetzt mit `update_lastgrab(name, ti)`, z. B. der letzte Abruf eines Grabbers |
+| `last_grab_internal1`, `last_grab_internal2` | letzter Abruf von web.magentatv.de bzw. sample1 in Sekunden, gesetzt mit `update_lastgrab(name, ti)`. Wird beim Ausschalten des Grabbers gelöscht |
+| `setting.<Property>` | in der Oberfläche (*Datenquellen*) geänderte Einstellung, z. B. `setting.grabber.sample1` = `true`/`false`, `setting.grabber.sample1.waittime` = Stunden, `setting.eplist.waittime` = Tage. Hat Vorrang vor `/etc/extepg/extepg.properties`; In der Oberfläche mit *Auf Datei zurücksetzen* entfernen; wer die Zeile direkt löscht, muss den Server neu starten |
 
 ### debug_grabber_xml
 

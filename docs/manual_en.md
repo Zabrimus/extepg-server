@@ -298,6 +298,34 @@ All VDRs that have registered with the server at least once.
 | Time zone | time zone of the VDR |
 | Margin before / after | recording margins in minutes, as set in the VDR |
 
+## Data sources
+
+The two internal grabbers and the import of the episode lists from eplists.de. Settings made here are stored in the
+database; they take precedence over `/etc/extepg/extepg.properties` and apply immediately, without a restart.
+**Reset to file** deletes the stored values of a section; the values from the file apply again. The confirmation
+shows these values; if the reset disables a grabber, it is cleaned up as when disabling it. The button is only active
+if something is stored for the section.
+
+**Internal grabbers**
+
+- **Enabled** switches the grabber on or off. Disabling it asks for confirmation, then deletes its channels and EPG and
+  stops a running fetch. Channel mappings are kept. After enabling it again, the grabber fetches the data with the
+  next cycle, within 10 minutes.
+- **Wait time (hours)** between two fetches, 6 to 720. The server checks every 10 minutes whether a fetch is due.
+- **Start now** fetches the data immediately without waiting. The grabbers run one after the other: if the other one
+  is running, the status shows *waiting to start*.
+
+**Episode lists (eplists.de)**
+
+- **Check interval (days)**, 3 to 365: how often the server asks eplists.de for a new version. After an error it
+  retries after one hour.
+- **Start now** checks immediately. The archive is only downloaded if eplists.de offers a newer one, otherwise the log
+  shows *No new episodes available*.
+- *Last run* counts since the server start; the server checks once after every start. *Episode list date* is the date
+  of the last imported archive.
+
+The page refreshes the status every 5 seconds.
+
 ## Export
 
 - **Export EPG** downloads the complete merged EPG as `epg.data` in VDR format.

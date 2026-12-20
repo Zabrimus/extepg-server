@@ -43,7 +43,13 @@ dependencies {
 }
 
 group = 'extepg'
-version = '0.4'
+version = '0.5'
+
+// Quarkus 3.40: quarkusGenerateAppModel kennt die Projektversion nicht als Eingabe und bleibt nach einer
+// Versionsänderung UP-TO-DATE. Dann übernimmt quarkus.application.version (GUI, Manifest) die alte Version.
+tasks.withType(io.quarkus.gradle.tasks.QuarkusApplicationModelTask).configureEach {
+    inputs.property('projectVersion', project.version.toString())
+}
 
 java {
     sourceCompatibility = JavaVersion.VERSION_21

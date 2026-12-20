@@ -16,9 +16,8 @@ permissions:
 
 env:
   # Gemeinsame Gradle-Optionen: Tests überspringen, Vaadin im Produktionsmodus.
-  # quarkus.application.version: der Tag (z.B. v0.3) statt der festen Version aus build.gradle; die GUI zeigt sie
-  # neben dem Titel an. Bei workflow_dispatch ist es der Name des Branches.
-  GRADLE_ARGS: build -x test --no-daemon --stacktrace -Pvaadin.productionMode -Dvaadin.productionMode=true -Dquarkus.application.version=${{ github.ref_name }}
+  # Die Version (GUI, Manifest, OpenAPI) kommt aus build.gradle: vor dem Tag dort eintragen.
+  GRADLE_ARGS: build -x test --no-daemon --stacktrace -Pvaadin.productionMode -Dvaadin.productionMode=true
 
 jobs:
   jvm:

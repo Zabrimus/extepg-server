@@ -113,6 +113,7 @@ public class MainLayout extends AppLayout {
                 new SideNavItem(I18n.t("nav.channelmapping"), ChannelMappingGridView.class, VaadinIcon.LIST.create()),
                 new SideNavItem(I18n.t("nav.duplicates"), TimerDuplicateDoneGridView.class, VaadinIcon.COPY.create()),
                 new SideNavItem(I18n.t("nav.vdrs"), VdrGridView.class, VaadinIcon.SERVER.create()),
+                new SideNavItem(I18n.t("nav.jobs"), JobsView.class, VaadinIcon.DOWNLOAD_ALT.create()),
                 new SideNavItem(I18n.t("nav.export"), ExportView.class, VaadinIcon.DOWNLOAD.create()));
         return sideNav;
     }

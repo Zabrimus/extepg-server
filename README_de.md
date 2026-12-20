@@ -89,6 +89,10 @@ Diese Datei enthält die Konfiguration für die PostgreSQL-Datenbank und den int
 | `grabber.debug` | `enabled`: letzte Eingabe der internen Grabber in `debug_grabber_xml` speichern (Fehlersuche), default disabled |
 | `eplist.waittime` | Prüfintervall für eplists.de in Tagen, default 7, mindestens 3 |
 
+Die Grabber-Schalter und Wartezeiten lassen sich auch in der Web-Oberfläche unter *Datenquellen* ändern. Dort
+geänderte Werte werden in der Datenbank gespeichert und haben danach Vorrang vor dieser Datei, bis sie dort mit
+*Auf Datei zurücksetzen* wieder entfernt werden.
+
 Beispielkonfiguration:
 ```
 DB_HOST=localhost
@@ -149,7 +153,8 @@ unveränderter Signatur anlegen. Ist sie fehlerhaft, bricht der Server den Start
 
 ## Interne Grabber
 Es existieren 2 interne Grabber, die explizit eingeschaltet werden müssen, da es rechtliche Bedenken gibt.
-Siehe dazu `/etc/extepg/extepg.properties`.
+Siehe dazu `/etc/extepg/extepg.properties` oder die Seite *Datenquellen* der Web-Oberfläche, auf der die Grabber
+auch sofort gestartet werden können.
 
 ## Externe Grabber
 Es können beliebig viele externe Grabber hinzugefügt werden. Jeder dieser Grabber muss ein XMLTV erzeugen,

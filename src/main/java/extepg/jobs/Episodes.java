@@ -3,6 +3,7 @@ package extepg.jobs;
 import extepg.common.DbLock;
 import extepg.common.ShutdownState;
 import extepg.grabber.epg.HttpClients;
+import extepg.i18n.LocalizedException;
 import extepg.json.Mapper;
 import io.agroal.api.AgroalDataSource;
 import io.github.compress4j.archivers.ArchiveExtractor;
@@ -14,7 +15,6 @@ import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.io.File;
 import java.io.IOException;
@@ -40,6 +40,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
@@ -50,7 +51,7 @@ public class Episodes {
     private static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(20);
     private static final long RETRY_HOURS = 1;
     private static final int MAX_PARALLEL_FILES = 4;
-    private static final long CHECK_INTERVAL_MINUTES = 60;
+    private static final long CHECK_INTERVAL_MINUTES = 10;
 
     /**
      * Teil des gespeicherten Hashs: bei einer Änderung an Parser oder insert_episodes erhöhen,
@@ -68,12 +69,29 @@ public class Episodes {
     @Inject
     AgroalDataSource dataSource;
 
-    @ConfigProperty(name = "eplist.waittime")
-    String waitTime;
+    @Inject
+    JobSettings settings;
 
-    private long nextRunAt;
+    /**
+     * Zeitpunkte in Epoch-Millisekunden. Nach dem Serverstart wird einmal geprüft, danach im Abstand der Wartezeit
+     * (aus settings, damit eine Änderung in der GUI sofort gilt); nach einem Fehler nach RETRY_HOURS.
+     */
+    private volatile long firstRunAt;
+    private volatile long lastRunAt;
+    private volatile long lastSuccessAt;
+    private volatile boolean lastRunFailed;
+    private volatile boolean running;
+    private final AtomicBoolean queued = new AtomicBoolean();
 
     public Episodes() {
+    }
+
+    /**
+     * Zustand für die GUI. Zeiten in Epoch-Millisekunden, 0 = seit dem Serverstart noch nicht gelaufen.
+     * archiveDate: Stand (Last-Modified) des zuletzt importierten Archivs von eplists.de.
+     */
+    public record Status(long waitDays, long lastRun, boolean lastRunFailed, long nextRun, long archiveDate,
+                         boolean running, boolean queued, boolean overridden) {
     }
 
     private static HttpClient newHttpClient() {
@@ -92,28 +110,91 @@ public class Episodes {
     }
 
     void startup(@Observes @Priority(10) StartupEvent event) {
-        nextRunAt = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(30);
+        firstRunAt = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(30);
         scheduler.scheduleWithFixedDelay(this::runIfDue, 30, TimeUnit.MINUTES.toSeconds(CHECK_INTERVAL_MINUTES), TimeUnit.SECONDS);
     }
 
+    private long nextRunAt() {
+        if (lastRunFailed) {
+            return lastRunAt + TimeUnit.HOURS.toMillis(RETRY_HOURS);
+        }
+        if (lastSuccessAt == 0) {
+            return firstRunAt;
+        }
+        return lastSuccessAt + TimeUnit.DAYS.toMillis(settings.eplistWaitDays());
+    }
+
     private void runIfDue() {
-        if (ShutdownState.isStopping() || System.currentTimeMillis() < nextRunAt) {
+        if (ShutdownState.isStopping() || System.currentTimeMillis() < nextRunAt()) {
             return;
         }
+        run();
+    }
 
+    private void run() {
+        running = true;
         boolean success = false;
         try {
             success = loadFullEpisodes();
         } catch (Throwable t) {
             ShutdownState.logError("Error in episodes job", t);
+        } finally {
+            running = false;
         }
 
+        lastRunAt = System.currentTimeMillis();
+        lastRunFailed = !success;
         if (success) {
-            nextRunAt = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(Long.parseLong(waitTime));
+            lastSuccessAt = lastRunAt;
         } else {
             Log.infof("Episodes import failed, retrying in %s hour(s)", RETRY_HOURS);
-            nextRunAt = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(RETRY_HOURS);
         }
+    }
+
+    /**
+     * Startet den Import sofort, ohne die Wartezeit abzuwarten. Wie beim regulären Lauf wird das Archiv nur geladen,
+     * wenn eplists.de ein neueres anbietet.
+     *
+     * @return false, wenn der Import schon läuft oder auf den Start wartet
+     */
+    public boolean startNow() {
+        if (running || !queued.compareAndSet(false, true)) {
+            return false;
+        }
+        Log.info("Episodes import started manually");
+        scheduler.execute(() -> {
+            queued.set(false);
+            if (!ShutdownState.isStopping()) {
+                run();
+            }
+        });
+        return true;
+    }
+
+    public void setWaitDays(long days) {
+        settings.setEplistWaitDays(days);
+    }
+
+    /**
+     * Prüfintervall wieder aus /etc/extepg/extepg.properties
+     */
+    public void resetToFile() {
+        settings.resetEplist();
+    }
+
+    public Status status() {
+        long archiveDate = 0;
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("select value from status where key = 'last_eplist'");
+             ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                archiveDate = Long.parseLong(rs.getString(1));
+            }
+        } catch (SQLException | NumberFormatException e) {
+            throw new LocalizedException("error.data.read", e, e.getMessage());
+        }
+        return new Status(settings.eplistWaitDays(), lastRunAt, lastRunFailed, nextRunAt(), archiveDate,
+                running, queued.get(), settings.hasEplistOverride());
     }
 
     void shutdown(@Observes ShutdownEvent event) {

@@ -89,6 +89,10 @@ This file contains the configuration for the PostgreSQL database and the interna
 | `grabber.debug` | `enabled`: store the last input of the internal grabbers in `debug_grabber_xml` (debugging), default disabled |
 | `eplist.waittime` | check interval for eplists.de in days, default 7, at least 3 |
 
+The grabber switches and wait times can also be changed in the web interface under *Data sources*. Values changed
+there are stored in the database and take precedence over this file until they are removed there with
+*Reset to file*.
+
 Sample configuration:
 ```
 DB_HOST=127.0.0.1
@@ -149,7 +153,8 @@ and an unchanged signature. If it is faulty, the server aborts the start with an
 
 ## Internal grabbers
 There are 2 internal grabbers which must be explicitly enabled, due to legal concerns.
-See `/etc/extepg/extepg.properties`.
+See `/etc/extepg/extepg.properties` or the *Data sources* page of the web interface, where the grabbers can also be
+started immediately.
 
 ## External grabbers
 Any number of external grabbers can be added. Each of these grabbers must produce an XMLTV file

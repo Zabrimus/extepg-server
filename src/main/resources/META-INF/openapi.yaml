@@ -1,7 +1,8 @@
 openapi: 3.1.0
 info:
   title: ExtEPG Server REST API
-  version: "0.1"
+  # wird beim Build durch quarkus.application.version ersetzt (application.properties)
+  version: "0.0.0"
   description: |
     REST interface of the ExtEPG server. Almost all calls come from the VDR plugin
     `vdr-plugin-extepg`; the exceptions are the search timer and timer duplicate endpoints and

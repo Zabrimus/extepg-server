@@ -309,6 +309,34 @@ Alle VDRs, die sich schon einmal beim Server angemeldet haben.
 | Zeitzone | Zeitzone des VDR |
 | Vorlauf / Nachlauf | Vor- und Nachlaufzeit für Aufnahmen in Minuten, wie im VDR eingestellt |
 
+## Datenquellen
+
+Die beiden internen Grabber und der Import der Episodenlisten von eplists.de. Was hier eingestellt wird, speichert der
+Server in der Datenbank; es hat Vorrang vor `/etc/extepg/extepg.properties` und gilt sofort, ohne Neustart.
+**Auf Datei zurücksetzen** löscht die gespeicherten Werte eines Abschnitts, danach gelten wieder die aus der Datei. Die
+Rückfrage nennt diese Werte; schaltet das Zurücksetzen einen Grabber aus, wird wie beim Ausschalten aufgeräumt. Der
+Knopf ist nur aktiv, wenn für den Abschnitt etwas gespeichert ist.
+
+**Interne Grabber**
+
+- **Aktiv** schaltet den Grabber ein oder aus. Beim Ausschalten werden nach einer Rückfrage seine Kanäle und sein EPG
+  gelöscht, ein laufender Abruf bricht ab. Die Kanalzuordnungen bleiben erhalten. Nach dem erneuten Einschalten holt
+  der Grabber die Daten beim nächsten Durchlauf, spätestens nach 10 Minuten.
+- **Wartezeit (Stunden)** zwischen zwei Abrufen, 6 bis 720. Der Server prüft alle 10 Minuten, ob ein Abruf fällig ist.
+- **Jetzt starten** ruft die Daten sofort ab, ohne die Wartezeit abzuwarten. Die Grabber laufen nacheinander: Läuft
+  gerade der andere, steht der Status auf *wartet auf den Start*.
+
+**Episodenlisten (eplists.de)**
+
+- **Prüfintervall (Tage)**, 3 bis 365: so oft fragt der Server bei eplists.de nach einer neuen Version. Nach einem
+  Fehler versucht er es nach einer Stunde erneut.
+- **Jetzt starten** prüft sofort. Geladen wird das Archiv nur, wenn eplists.de ein neueres anbietet, sonst steht im Log
+  *No new episodes available*.
+- *Letzter Lauf* zählt seit dem Serverstart; nach jedem Start prüft der Server einmal. *Stand der Episodenliste* ist
+  das Datum des zuletzt importierten Archivs.
+
+Die Seite aktualisiert den Status alle 5 Sekunden.
+
 ## Export
 
 - **EPG exportieren** lädt das komplette zusammengeführte EPG als `epg.data` im Format des VDR herunter.
