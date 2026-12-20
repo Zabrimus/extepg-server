@@ -14,6 +14,8 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         VDR.class,
         VdrChannelWithMappingsModel.class,
         VdrChannelWithMappingsModel.XmltvMapping.class,
+        // Grid<>(VdrInfoModel.class, false) liest die Record-Komponenten per Reflection (VdrGridView)
+        VdrInfoModel.class,
         XmltvChannelModel.class
 })
 final class ReflectionConfig {
