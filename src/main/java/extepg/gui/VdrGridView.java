@@ -2,6 +2,7 @@ package extepg.gui;
 
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
+import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
 import com.vaadin.flow.component.html.Div;
@@ -99,7 +100,12 @@ public class VdrGridView extends Div {
                 .setAutoWidth(true).setFlexGrow(0)
                 .setSortable(true);
 
-        grid.addComponentColumn(this::wakeButton)
+        grid.addComponentColumn(v -> {
+                    HorizontalLayout actions = new HorizontalLayout(wakeButton(v), deleteButton(v));
+                    actions.setSpacing(false);
+                    actions.getStyle().set("gap", "var(--vaadin-gap-xs)");
+                    return actions;
+                })
                 .setHeader(I18n.t("field.action"))
                 .setAutoWidth(true).setFlexGrow(0);
 
@@ -194,6 +200,60 @@ public class VdrGridView extends Div {
             refresh();
         });
         return button;
+    }
+
+    private Button deleteButton(VdrInfoModel vdr) {
+        Button button = new Button(VaadinIcon.TRASH.create());
+        button.addThemeVariants(ButtonVariant.SMALL, ButtonVariant.ERROR, ButtonVariant.TERTIARY);
+        button.setTooltipText(I18n.t("vdrs.delete.tooltip"));
+        button.setAriaLabel(I18n.t("vdrs.delete.tooltip"));
+        button.addClickListener(e -> confirmDelete(vdr));
+        return button;
+    }
+
+    private void confirmDelete(VdrInfoModel vdr) {
+        GuiDao.VdrDeleteInfo info;
+        try {
+            info = guiDao.getVdrDeleteInfo(vdr.name());
+        } catch (IllegalStateException err) {
+            I18n.showError(err);
+            return;
+        }
+        if (info == null) {
+            // inzwischen von jemand anderem gelöscht
+            refresh();
+            return;
+        }
+
+        ConfirmDialog dialog = new ConfirmDialog();
+        dialog.setHeader(I18n.t("vdrs.delete.header", vdr.name()));
+        if (!info.searchTimers().isEmpty()) {
+            // Suchtimer legen Timer für diesen VDR an: erst dort einen anderen VDR wählen
+            dialog.setText(I18n.t("vdrs.delete.searchtimer", vdr.name(), String.join(", ", info.searchTimers())));
+            dialog.setConfirmText(I18n.t("button.close"));
+            dialog.open();
+            return;
+        }
+
+        String text = I18n.t("vdrs.delete.text", vdr.name(), info.timers(), info.duplicates(), info.channels());
+        if (isOnline(vdr)) {
+            text += " " + I18n.t("vdrs.delete.online");
+        }
+        dialog.setText(text);
+        dialog.setCancelable(true);
+        dialog.setCancelText(I18n.t("button.cancel"));
+        dialog.setConfirmText(I18n.t("button.delete"));
+        dialog.setConfirmButtonTheme("error primary");
+        dialog.addConfirmListener(e -> {
+            try {
+                guiDao.deleteVdr(vdr.name());
+                Notification.show(I18n.t("vdrs.deleted", vdr.name()), 3000, Notification.Position.BOTTOM_START);
+            } catch (IllegalStateException err) {
+                I18n.showError(err);
+            }
+            refresh();
+        });
+        dialog.open();
     }
 
     private static String formatMargin(Integer minutes) {

@@ -1823,6 +1823,36 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- VDR aus der Oberfläche entfernen, samt seiner Timer, Timer-Duplikate und Kanalliste. Suchtimer, die für diesen VDR
+-- Timer anlegen, sind Einstellungen des Benutzers: Gibt es welche, wird nichts gelöscht (SQLSTATE 23503 wie bei einem
+-- Fremdschlüssel, die Namen der Suchtimer in DETAIL). Meldet sich der VDR wieder, legt hello ihn neu an.
+-- Ergebnis: Anzahl der gelöschten Timer, NULL wenn es den VDR nicht (mehr) gibt.
+CREATE OR REPLACE FUNCTION delete_vdr(p_name text) RETURNS integer AS $$
+DECLARE
+    v_id       integer;
+    v_search   text;
+    v_timers   integer;
+BEGIN
+    SELECT id INTO v_id FROM vdrs WHERE name = p_name FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT string_agg(name, ', ' ORDER BY upper(name)) INTO v_search FROM searchtimer WHERE vdr_id = v_id;
+    IF v_search IS NOT NULL THEN
+        RAISE EXCEPTION 'VDR % is used by search timers', p_name
+            USING ERRCODE = 'foreign_key_violation', DETAIL = v_search;
+    END IF;
+
+    DELETE FROM timer_duplicate_done WHERE vdr_id = v_id;
+    DELETE FROM timers WHERE vdr_id = v_id;
+    GET DIAGNOSTICS v_timers = ROW_COUNT;
+    DELETE FROM vdr_channels WHERE vdr = p_name;
+    DELETE FROM vdrs WHERE id = v_id;
+    RETURN v_timers;
+END;
+$$ LANGUAGE plpgsql;
+
 CREATE OR REPLACE PROCEDURE update_timer(timerlist text)  AS $$
 DECLARE
     timer     RECORD;

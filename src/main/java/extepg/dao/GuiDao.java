@@ -181,6 +181,65 @@ public class GuiDao {
         return cachedLookup("select name from vdrs group by name order by upper(name)");
     }
 
+    /**
+     * Was beim Löschen eines VDR mit entfernt würde; searchTimers sind die Namen der Suchtimer, die das Löschen
+     * verhindern.
+     */
+    public record VdrDeleteInfo(int timers, int duplicates, int channels, List<String> searchTimers) {
+    }
+
+    public VdrDeleteInfo getVdrDeleteInfo(String name) {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("""
+                     select (select count(*) from timers t where t.vdr_id = v.id),
+                            (select count(*) from timer_duplicate_done d where d.vdr_id = v.id),
+                            (select count(*) from vdr_channels c where c.vdr = v.name),
+                            (select coalesce(array_agg(s.name order by upper(s.name)), '{}')
+                               from searchtimer s where s.vdr_id = v.id)
+                       from vdrs v
+                      where v.name = ?
+                     """)) {
+            ps.setString(1, name);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                List<String> searchTimers = List.of((String[]) rs.getArray(4).getArray());
+                return new VdrDeleteInfo(rs.getInt(1), rs.getInt(2), rs.getInt(3), searchTimers);
+            }
+        } catch (SQLException e) {
+            Log.error("Error executing SQL statement", e);
+            throw new LocalizedException("error.data.read", e, e.getMessage());
+        }
+    }
+
+    /**
+     * Löscht den VDR mit Timern, Timer-Duplikaten und Kanalliste (delete_vdr). Verweisen Suchtimer auf ihn, wird
+     * nichts gelöscht.
+     */
+    @Transactional(REQUIRED)
+    public void deleteVdr(String name) {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("select delete_vdr(?)")) {
+            ps.setString(1, name);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                Log.infof("VDR %s deleted from the GUI, %s timers removed", name, rs.getObject(1));
+            }
+        } catch (SQLException e) {
+            if ("23503".equals(e.getSQLState())
+                    && e instanceof org.postgresql.util.PSQLException pe && pe.getServerErrorMessage() != null) {
+                throw new LocalizedException("error.vdr.delete.searchtimer", e, name,
+                        pe.getServerErrorMessage().getDetail());
+            }
+            Log.error("Error executing SQL statement", e);
+            throw new LocalizedException("error.vdr.delete", e, e.getMessage());
+        }
+
+        invalidateLookups();
+        afterCommitPublisher.publish("TimerUpdate", "Delete");
+    }
+
     private List<String> cachedLookup(String sql) {
         long now = System.currentTimeMillis();
         long generation = cacheGeneration.get();

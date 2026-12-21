@@ -313,7 +313,7 @@ Alle VDRs, die sich schon einmal beim Server angemeldet haben.
 | Plugin-Version | Version von `vdr-plugin-extepg`. *unbekannt (älteres Plugin)*: das Plugin schickt seine Version noch nicht mit |
 | MAC-Adresse | Netzwerkkarte des VDR, über die er den Server erreicht (oder mit `--mac` im Plugin festgelegt); Grundlage für Wake-on-LAN. *-*: noch keine gemeldet, z. B. bei älteren Plugins |
 | Wake-on-LAN | *ausgeschaltet*: `wol` nicht aktiviert. *keine MAC*: kann nicht geweckt werden. *bereit*: wird beim nächsten neuen Timer geweckt. *geweckt* bzw. *fehlgeschlagen* mit Zeit und Anzahl der neuen Timer bzw. *manuell*: letzter Weckversuch; bei einem Fehler zeigt der Tooltip die Meldung, der Versuch wird beim nächsten Timer-Ereignis wiederholt |
-| Aktion | *Wecken* schickt sofort ein Magic Packet, unabhängig von neuen Timern und auch wenn `wol` nicht aktiviert ist. Nur mit bekannter MAC-Adresse |
+| Aktion | *Wecken* schickt sofort ein Magic Packet, unabhängig von neuen Timern und auch wenn `wol` nicht aktiviert ist. Nur mit bekannter MAC-Adresse. Der Papierkorb entfernt den VDR, siehe unten |
 | Adresse | Host und Port des HTTP-Servers im Plugin, über die der Server den VDR erreicht |
 | Zeitzone | Zeitzone des VDR |
 | Vorlauf / Nachlauf | Vor- und Nachlaufzeit für Aufnahmen in Minuten, wie im VDR eingestellt |
@@ -322,6 +322,13 @@ Mit `wol=enabled` in `/etc/extepg/extepg.properties` weckt der Server einen VDR 
 neuer Timer angelegt wurde, in der Oberfläche oder von einem Suchtimer. Voraussetzung ist eine MAC-Adresse in dieser
 Liste. Geweckt wird nur einmal je neuem Timer, auch über einen Neustart des Servers hinweg; läuft der VDR schon,
 stört das Paket nicht. Details in der README.
+
+**VDR entfernen:** Der Papierkorb in der Spalte *Aktion* löscht einen VDR, der nicht mehr gebraucht wird, nach
+einer Rückfrage. Mit ihm verschwinden seine Timer, seine Einträge in den Timer-Duplikaten und seine Kanalliste auf
+dem Server; im VDR selbst ändert sich nichts. Legen Suchtimer Timer für diesen VDR an, geht das nicht: Die Rückfrage
+nennt dann die Suchtimer, in denen zuerst ein anderer VDR gewählt werden muss. Läuft das Plugin auf dem VDR weiter,
+meldet er sich innerhalb weniger Minuten neu an und überträgt seine Timer erneut; zum dauerhaften Entfernen also
+zuerst das Plugin abschalten.
 
 ## Datenquellen
 
