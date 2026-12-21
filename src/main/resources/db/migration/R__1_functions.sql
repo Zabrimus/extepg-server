@@ -1319,6 +1319,12 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Kurztext für den Vergleich mit eplists ohne Anführungszeichen und Apostrophe: "Der Fall `Dax'" im EPG passt dann zu
+-- "Der Fall 'Dax'" in der Episodenliste
+CREATE OR REPLACE FUNCTION eplist_norm(p text) RETURNS text AS $$
+    SELECT translate(p, '`''"„“”‚‘’´«»‹›', '')
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+
 -- EPG eines Kanals zusammenführen (vdr_epg, xmltv_epg, eplists -> epg_merge). Geschrieben werden nur Unterschiede.
 -- SET jit = off: die große Anweisung würde sonst bei jedem Aufruf per JIT kompiliert (rund 1,2 s je Kanal).
 CREATE OR REPLACE procedure merge(p_channel_id text) AS $$
@@ -1419,14 +1425,103 @@ BEGIN
          ORDER BY coalesce(ve.start_time, cl.start_time, xe.start_time), ve.event_id, ve.title_match DESC NULLS LAST,
                   abs(xe.start_time - ve.start_time) NULLS LAST, xe.id
     ),
+    -- Eplist-Zuordnung bei Kurztexten, die nicht exakt in eplists stehen (Erläuterung bei eplist). Kandidaten sind die
+    -- Wortanfänge des Kurztexts ("Der", "Der rote", ..., der ganze Kurztext); rest ist, was im EPG-Kurztext dahinter
+    -- steht. Ohne Rest passt nur ein Kurztext, bei dem allein die Anführungszeichen anders sind. Sonst muss der Rest mit
+    -- einer Angabe des Senders beginnen, beim Genre genau ein Wort, sonst passte "Der Anfang" auch auf "Der Anfang vom
+    -- Ende Krimi, D 2005". "(Zahl)" zählt nur als Folgennummer (Folge oder laufende Nummer), sonst wäre "Scheinwelten
+    -- (2)" als Teil 2 eines Zweiteilers der Eintrag "Scheinwelten". Der längste passende Eplist-Kurztext gewinnt.
+    -- MATERIALIZED, damit der Planer die Zwischenergebnisse nicht je Zeile neu berechnet.
+    px_base AS MATERIALIZED (
+        -- Vorfilter: nur Kurztexte von Serien in eplists, die nicht exakt passen. Auch ohne Anführungszeichen und
+        -- Anhang, dann kann noch ein Eplist-Kurztext mit Anführungszeichen passen ("Der Fall Dax" zu "Der Fall 'Dax'")
+        SELECT b.start_time, b.title, b.short_text, b.season, b.episode
+          FROM base b
+         WHERE EXISTS (SELECT 1 FROM eplists e WHERE e.title = b.title)
+           AND NOT EXISTS (SELECT 1 FROM eplists e WHERE e.title = b.title AND e.short_text = b.short_text)
+    ),
+    px_cand AS MATERIALIZED (
+        SELECT k.*
+          FROM (SELECT b.start_time, b.title, b.season, b.episode, w.n, c.cand, eplist_norm(c.cand) AS norm,
+                       substr(b.short_text, length(c.cand) + 1) AS rest,
+                       substring(substr(b.short_text, length(c.cand) + 1) FROM '^ \((\d{1,6})\)')::int AS nr
+                  FROM px_base b
+                 CROSS JOIN LATERAL unnest(string_to_array(b.short_text, ' ')) WITH ORDINALITY AS w(word, n)
+                 CROSS JOIN LATERAL (SELECT array_to_string((string_to_array(b.short_text, ' '))[1:w.n], ' ') AS cand) c) k
+         WHERE k.rest = ''
+            OR k.rest ~ ('^ (\*( |$)|\(\d+\)|\.\.\.|…|\(WH vom|Altersfreigabe|[^ ,]+,.*\m(19|20)\d{2}\M)')
+    ),
+    -- Schneller Weg über den Index (title, short_text): Kandidat wie im EPG oder ohne Anführungszeichen
+    px_idx AS MATERIALIZED (
+        SELECT DISTINCT ON (k.start_time) k.start_time, e.id, e.season, e.episode, e.short_text
+          FROM px_cand k
+          JOIN eplists e ON e.title = k.title AND e.short_text = ANY (ARRAY[k.cand, k.norm])
+         WHERE e.short_text <> ''
+           AND coalesce(k.nr IN (e.episode, e.nummer), true)
+         ORDER BY k.start_time, k.n DESC, (e.season = k.season AND e.episode = k.episode) DESC NULLS LAST, e.id
+    ),
+    -- Nur wenn der Index nichts findet: Eplist-Kurztexte mit Anführungszeichen ("Der Fall 'Dax'" zu "Der Fall `Dax'").
+    -- eplist_norm kann keinen Index nutzen, also die Folgen der betroffenen Serien einmal normalisieren. Kandidaten
+    -- und Folgen werden über GROUP BY zusammengeführt statt per Join: die Schätzungen für die CTEs sind so schlecht,
+    -- dass der Planer sonst jeden Kandidaten mit jeder Folge vergleicht (bei Soaps mit Tausenden Folgen).
+    px_rest AS MATERIALIZED (
+        SELECT * FROM px_cand k WHERE k.start_time NOT IN (SELECT start_time FROM px_idx)
+    ),
+    px_norm AS MATERIALIZED (
+        SELECT array_agg(u.start_time) FILTER (WHERE u.id IS NULL) AS k_start,
+               array_agg(u.n) FILTER (WHERE u.id IS NULL) AS k_n,
+               array_agg(u.nr) FILTER (WHERE u.id IS NULL) AS k_nr,
+               array_agg(u.season) FILTER (WHERE u.id IS NULL) AS k_season,
+               array_agg(u.episode) FILTER (WHERE u.id IS NULL) AS k_episode,
+               array_agg(u.id) FILTER (WHERE u.id IS NOT NULL) AS e_id,
+               array_agg(u.season) FILTER (WHERE u.id IS NOT NULL) AS e_season,
+               array_agg(u.episode) FILTER (WHERE u.id IS NOT NULL) AS e_episode,
+               array_agg(u.nummer) FILTER (WHERE u.id IS NOT NULL) AS e_nummer,
+               array_agg(u.short_text) FILTER (WHERE u.id IS NOT NULL) AS e_short_text
+          FROM (SELECT k.title, k.norm, k.start_time, k.n, k.nr, k.season, k.episode,
+                       NULL::integer AS id, NULL::integer AS nummer, NULL::text AS short_text
+                  FROM px_rest k
+                 UNION ALL
+                SELECT e.title, eplist_norm(e.short_text), NULL, NULL, NULL, e.season, e.episode,
+                       e.id, e.nummer, e.short_text
+                  FROM eplists e
+                 WHERE e.title IN (SELECT title FROM px_rest)
+                   AND e.short_text ~ '[`''"„“”‚‘’´«»‹›]') u
+         -- COLLATE "C": nur Gleichheit zählt, die Sortierung nach Sprache wäre hier unnötig teuer
+         GROUP BY u.title COLLATE "C", u.norm COLLATE "C"
+        HAVING count(u.id) > 0 AND count(u.id) < count(*)
+    ),
+    px AS (
+        SELECT * FROM px_idx
+        UNION ALL
+        (SELECT DISTINCT ON (k.start_time) k.start_time, e.id, e.season, e.episode, e.short_text
+           FROM px_norm g
+          CROSS JOIN LATERAL unnest(g.k_start, g.k_n, g.k_nr, g.k_season, g.k_episode)
+                AS k(start_time, n, nr, season, episode)
+          CROSS JOIN LATERAL unnest(g.e_id, g.e_season, g.e_episode, g.e_nummer, g.e_short_text)
+                AS e(id, season, episode, nummer, short_text)
+          WHERE coalesce(k.nr IN (e.episode, e.nummer), true)
+          ORDER BY k.start_time, k.n DESC, (e.season = k.season AND e.episode = k.episode) DESC NULLS LAST, e.id)
+    ),
     eplist AS (
         -- Status 3: Staffel/Folge aus XMLTV passen zu eplists; Status 4: passen nicht oder fehlen, Werte aus eplists.
         -- Auch für Sendungen ohne XMLTV-Zuordnung (nur VDR-EIT): Titel und Kurztext müssen exakt passen.
+        -- Sonst (px): Kurztext mit angehängten Angaben des Senders, z.B. "Der rote Handschuh Mystery, USA 2005
+        -- Altersfreigabe: ab 12", "Opfer * Krimiserie, D 2021" oder "Der Abschied (10) * Comedyserie, D 2012". Der
+        -- Eplist-Kurztext muss am Anfang stehen; der Rest muss mit einer solchen Angabe beginnen: "*", "(Zahl)", "...",
+        -- "(WH vom", "Altersfreigabe" oder "Genre, ... Jahr" mit einem Wort als Genre. Ein Rest wie " - Teil 2" oder
+        -- " kehrt zurück" gehört zum Titel der Folge und zählt nicht. Verglichen wird ohne Anführungszeichen
+        -- (eplist_norm), so passt auch "Der Fall `Dax'" zu "Der Fall 'Dax'", mit oder ohne Rest. Der längste passende
+        -- Eplist-Kurztext gewinnt und ersetzt den Kurztext (eplist_short_text).
         SELECT b.*,
-               CASE WHEN ex.id IS NOT NULL THEN 3 WHEN an.id IS NOT NULL THEN 4 ELSE 1 END AS status,
-               coalesce(ex.id, an.id) AS eplist_id,
-               CASE WHEN an.id IS NOT NULL THEN an.season ELSE b.season END AS new_season,
-               CASE WHEN an.id IS NOT NULL THEN an.episode ELSE b.episode END AS new_episode
+               CASE WHEN ex.id IS NOT NULL
+                         OR (px.id IS NOT NULL AND px.season = b.season AND px.episode = b.episode) THEN 3
+                    WHEN an.id IS NOT NULL OR px.id IS NOT NULL THEN 4
+                    ELSE 1 END AS status,
+               coalesce(ex.id, an.id, px.id) AS eplist_id,
+               CASE WHEN an.id IS NOT NULL THEN an.season WHEN px.id IS NOT NULL THEN px.season ELSE b.season END AS new_season,
+               CASE WHEN an.id IS NOT NULL THEN an.episode WHEN px.id IS NOT NULL THEN px.episode ELSE b.episode END AS new_episode,
+               px.short_text AS eplist_short_text
           FROM base b
           LEFT JOIN LATERAL (
                     SELECT e.id FROM eplists e
@@ -1443,11 +1538,12 @@ BEGIN
                        AND e.short_text = b.short_text
                      ORDER BY e.id
                      LIMIT 1) an ON true
+          LEFT JOIN px ON px.start_time = b.start_time AND ex.id IS NULL AND an.id IS NULL
     ),
     shorttext AS (
         -- Kurztext aus eplists, wenn er mit dem EPG-Kurztext und einem Komma beginnt (kleinste ID gewinnt)
         SELECT e1.vdr_event_id, e1.channel_id, e1.channel_group, e1.start_time, e1.stop_time, e1.xmltv_event_id,
-               e1.title, coalesce(fx.short_text, e1.short_text) AS short_text, e1.description, e1.aux,
+               e1.title, coalesce(fx.short_text, e1.eplist_short_text, e1.short_text) AS short_text, e1.description, e1.aux,
                e1.new_season AS season, e1.new_episode AS episode, coalesce(e1.eplist_id, fx.id) AS eplist_id,
                e1.parental_rating, e1.xmltv_rating, e1.category, e1.status, e1.difference
           FROM eplist e1

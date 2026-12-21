@@ -19,7 +19,14 @@ The server collects EPG from several sources, merges it and passes it on to the 
    covered by VDR programmes is dropped: the broadcaster's schedule applies there. Otherwise it is cut to the gap in the
    VDR EPG (e.g. a film interrupted by a regional window); if less than 5 minutes remain, it is dropped. Season and
    episode are added from the episode lists of eplists.de when title and short text match exactly, also for programmes
-   that only exist in the VDR's EPG.
+   that only exist in the VDR's EPG. If the broadcaster appends its own details to the short text, it is enough that
+   the short text from the episode list comes first, followed by such a detail: genre with country and year ("Der
+   rote Handschuh Mystery, USA 2005 Altersfreigabe: ab 12"), an asterisk ("Opfer * Krimiserie, D 2021"), the episode
+   number in parentheses ("Der Abschied (10) * Comedyserie", the number must match the episode), "...", "(WH vom …"
+   or "Altersfreigabe". The short text is then replaced by the one from the episode list. If something like "- Teil 2"
+   or "kehrt zurück" follows instead, it belongs to the episode title and the shorter episode list entry is not used.
+   Quotation marks are ignored in the comparison: "Der Fall `Dax'" in the EPG matches "Der Fall 'Dax'" in the episode
+   list, and so does "Der Fall Dax".
 4. **Search timers:** Right after that the [search timers](#search-timers) run and create timers for matching
    programmes. If neither the EPG nor a search timer or timer has changed since the last run, the run is skipped, but
    they run again after one hour at the latest.

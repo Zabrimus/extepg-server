@@ -20,7 +20,14 @@ Der Server sammelt EPG aus mehreren Quellen, führt es zusammen und gibt es an d
    wird sie auf die Lücke im VDR-EPG gekürzt (z.B. ein Film, den ein Regionalfenster unterbricht); bleiben weniger als
    5 Minuten, entfällt sie.
    Staffel und Folge werden mit den Episodenlisten von eplists.de ergänzt, wenn Titel und Kurztext exakt
-   übereinstimmen, auch bei Sendungen, für die es nur das EPG des VDR gibt.
+   übereinstimmen, auch bei Sendungen, für die es nur das EPG des VDR gibt. Hängt der Sender an den Kurztext noch
+   eigene Angaben an, genügt es, wenn der Kurztext aus der Episodenliste am Anfang steht und danach eine solche Angabe
+   folgt: Genre mit Land und Jahr („Der rote Handschuh Mystery, USA 2005 Altersfreigabe: ab 12“), ein Sternchen
+   („Opfer * Krimiserie, D 2021“), die Folgennummer in Klammern („Der Abschied (10) * Comedyserie“, die Zahl muss
+   zur Folge passen), „...“, „(WH vom …“ oder „Altersfreigabe“. Der Kurztext wird dann durch den aus der
+   Episodenliste ersetzt. Folgt dagegen etwas wie „- Teil 2“ oder „kehrt zurück“, gehört es zum Titel der Folge, und
+   der kürzere Eintrag der Episodenliste wird nicht genommen. Anführungszeichen zählen beim Vergleich nicht:
+   „Der Fall `Dax'“ im EPG passt zu „Der Fall 'Dax'“ in der Episodenliste, ebenso „Der Fall Dax“.
 4. **Suchtimer:** Direkt danach laufen die [Suchtimer](#suchtimer) und legen für passende Sendungen Timer an. Hat sich
    seit dem letzten Lauf weder das EPG noch ein Suchtimer oder Timer geändert, fällt der Lauf aus, spätestens nach einer
    Stunde laufen sie aber wieder.
