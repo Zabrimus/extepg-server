@@ -1336,6 +1336,23 @@ $$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
 
 -- EPG eines Kanals zusammenführen (vdr_epg, xmltv_epg, eplists -> epg_merge). Geschrieben werden nur Unterschiede.
 -- SET jit = off: die große Anweisung würde sonst bei jedem Aufruf per JIT kompiliert (rund 1,2 s je Kanal).
+--
+-- Die eigentliche Arbeit macht eine einzige Anweisung (WITH ... INSERT). Jeder Block im WITH ist eine Stufe und
+-- arbeitet mit dem Ergebnis der vorigen; von oben nach unten gelesen:
+--
+--   base          Alle Sendungen des Kanals, eine Zeile je Startzeit: VDR-EPG und Haupt-XMLTV-Quelle (merge = 1)
+--                 einander zugeordnet, reine XMLTV-Sendungen in Lücken des VDR-EPG eingepasst.
+--   tsplit,       Titel mit angehängtem Folgentitel ("Serie - Folge") in Titel und Kurztext trennen, wenn eplists
+--   base_t        Serie und Folge kennt. Ab hier wird mit base_t gearbeitet.
+--   px_base ...   Kurztexte, die nicht exakt in eplists stehen (Angaben des Senders angehängt, andere
+--   px            Anführungszeichen), doch noch einer Folge zuordnen. Ergebnis px: je Sendung höchstens eine Folge.
+--   eplist        Staffel und Folge aus eplists: exakter Treffer oder px. Legt status fest (3/4/1, siehe dort).
+--   shorttext     Kurztext aus eplists übernehmen; auch wenn der EPG-Kurztext nur dessen Anfang vor einem Komma ist.
+--   other         Dieselbe Sendung in weiteren XMLTV-Quellen (merge > 1) suchen, für die Beschreibung.
+--   final         Festlegen, ob die Sendung ergänzt wird (enhance): es gibt XMLTV-Daten oder eine Folge aus eplists.
+--   src           Fertige Zeile je Sendung; bei ergänzten Sendungen baut merge_description die Beschreibung.
+--   del, upd,     epg_merge auf den Stand von src bringen: weggefallene Startzeiten löschen, geänderte Zeilen
+--   INSERT        ändern, neue einfügen. Unveränderte Zeilen werden nicht angefasst.
 CREATE OR REPLACE procedure merge(p_channel_id text) AS $$
 DECLARE
     v_channel_group text;
@@ -1348,6 +1365,15 @@ BEGIN
 
     -- Zeilen neu berechnen und nur Unterschiede schreiben: Zeilen, deren Startzeit wegfällt, löschen, geänderte
     -- Zeilen ändern, neue einfügen. Alle Teile sehen den Stand vor der Anweisung.
+    --
+    -- base: alle Sendungen des Kanals, eine Zeile je Startzeit.
+    --   cm     channel_mapping: die Quellen des Kanals ('vdr' = EIT des VDR, sonst eine XMLTV-Quelle)
+    --   xc, xe Sendungen der Haupt-XMLTV-Quelle (merge = 1); weitere Quellen kommen erst in other dazu
+    --   ve     die passende VDR-Sendung: ohne XMLTV einfach alle VDR-Sendungen des Kanals, mit XMLTV die
+    --          VDR-Sendung mit ähnlichem Titel und ähnlicher Zeit
+    --   cl     XMLTV-Sendung ohne VDR-Gegenstück, auf die Lücke im VDR-EPG zugeschnitten
+    -- Zeiten und Titel kommen vom VDR (der sendet die Sendung tatsächlich), Kurztext und Beschreibung bevorzugt aus
+    -- XMLTV (meist ausführlicher), Staffel/Folge aus der episode_num von XMLTV ("S1E5").
     WITH base AS (
         -- eine Zeile je Startzeit: dieselbe Auswahl wie bisher über ORDER BY und ON CONFLICT DO NOTHING
         SELECT DISTINCT ON (coalesce(ve.start_time, cl.start_time, xe.start_time))
@@ -1434,7 +1460,9 @@ BEGIN
          ORDER BY coalesce(ve.start_time, cl.start_time, xe.start_time), ve.event_id, ve.title_match DESC NULLS LAST,
                   abs(xe.start_time - ve.start_time) NULLS LAST, xe.id
     ),
-    -- Titel mit angehängtem Folgentitel, z.B. "Unsere Schule ist die Beste - Der blinde Passagier": Ist der ganze Titel
+    --
+    -- tsplit / base_t: Titel mit angehängtem Folgentitel, z.B. "Unsere Schule ist die Beste - Der blinde Passagier".
+    -- tsplit sucht die Aufteilung, base_t ist base mit getrenntem Titel und Kurztext. Ist der ganze Titel
     -- keine Serie in eplists, aber der Teil vor einem " - " eine Serie und der Teil danach eine ihrer Folgen (wie im
     -- EPG oder ohne Anführungszeichen), werden Titel und Kurztext getrennt. Der Kurztext des EPG entfällt dann, wie bei
     -- angehängten Angaben im Kurztext. Bei mehreren " - " gewinnt die längste Serie. Über den Index (title, short_text).
@@ -1457,9 +1485,13 @@ BEGIN
           FROM base b
           LEFT JOIN tsplit t ON t.start_time = b.start_time
     ),
-    -- Eplist-Zuordnung bei Kurztexten, die nicht exakt in eplists stehen (Erläuterung bei eplist). Kandidaten sind die
-    -- Wortanfänge des Kurztexts ("Der", "Der rote", ..., der ganze Kurztext); rest ist, was im EPG-Kurztext dahinter
-    -- steht. Ohne Rest passt nur ein Kurztext, bei dem allein die Anführungszeichen anders sind. Sonst muss der Rest mit
+    --
+    -- px_base, px_cand, px_idx, px_rest, px_norm, px: Kurztexte, die nicht exakt in eplists stehen.
+    -- Ablauf: px_base wählt die Sendungen aus, px_cand bildet die Kandidaten (Wortanfänge des Kurztexts), px_idx
+    -- sucht sie schnell über den Index. Für Sendungen ohne Treffer (px_rest) vergleicht px_norm mit den Folgen, die in
+    -- eplists Anführungszeichen haben. px fasst beides zusammen: je Sendung höchstens eine Folge.
+    -- Kandidaten sind die Wortanfänge des Kurztexts ("Der", "Der rote", ..., der ganze Kurztext); rest ist, was im
+    -- EPG-Kurztext dahinter steht. Ohne Rest passt nur ein Kurztext, bei dem allein die Anführungszeichen anders sind. Sonst muss der Rest mit
     -- einer Angabe des Senders beginnen, beim Genre genau ein Wort, sonst passte "Der Anfang" auch auf "Der Anfang vom
     -- Ende Krimi, D 2005". "(Zahl)" zählt nur als Folgennummer (Folge oder laufende Nummer), sonst wäre "Scheinwelten
     -- (2)" als Teil 2 eines Zweiteilers der Eintrag "Scheinwelten". Der längste passende Eplist-Kurztext gewinnt.
@@ -1535,6 +1567,11 @@ BEGIN
           WHERE coalesce(k.nr IN (e.episode, e.nummer), true)
           ORDER BY k.start_time, k.n DESC, (e.season = k.season AND e.episode = k.episode) DESC NULLS LAST, e.id)
     ),
+    --
+    -- eplist: Staffel und Folge aus eplists. Drei Wege, der erste Treffer gilt:
+    --   ex  Titel, Kurztext, Staffel und Folge passen exakt (XMLTV hatte schon die richtige Folge)
+    --   an  Titel und Kurztext passen exakt, Staffel/Folge kommen aus eplists
+    --   px  Zuordnung über Wortanfang/Anführungszeichen (siehe oben)
     eplist AS (
         -- Status 3: Staffel/Folge aus XMLTV passen zu eplists; Status 4: passen nicht oder fehlen, Werte aus eplists.
         -- Auch für Sendungen ohne XMLTV-Zuordnung (nur VDR-EIT): Titel und Kurztext müssen exakt passen.
@@ -1572,6 +1609,9 @@ BEGIN
                      LIMIT 1) an ON true
           LEFT JOIN px ON px.start_time = b.start_time AND ex.id IS NULL AND an.id IS NULL
     ),
+    --
+    -- shorttext: endgültiger Kurztext. Vorrang hat der Kurztext aus eplists, wenn der EPG-Kurztext nur sein Anfang vor
+    -- einem Komma ist (fx, z.B. "Der Fall" zu "Der Fall, Teil 1"), dann der über px gefundene, sonst der aus base.
     shorttext AS (
         -- Kurztext aus eplists, wenn er mit dem EPG-Kurztext und einem Komma beginnt (kleinste ID gewinnt)
         SELECT e1.vdr_event_id, e1.channel_id, e1.channel_group, e1.start_time, e1.stop_time, e1.xmltv_event_id,
@@ -1591,6 +1631,8 @@ BEGIN
                      ORDER BY e.id
                      LIMIT 1) fx ON true
     ),
+    --
+    -- other: dieselbe Sendung in weiteren XMLTV-Quellen; description_change nutzt auch ihre Angaben für die Beschreibung.
     other AS (
         -- weitere XMLTV-Sendungen (Zuordnungen mit merge > 1) mit gleichem Titel und ähnlicher Startzeit
         SELECT s.*,
@@ -1606,12 +1648,17 @@ BEGIN
                END AS other_xmltv_event_id
           FROM shorttext s
     ),
+    --
+    -- final: Kennzeichen enhance, ob es etwas zu ergänzen gibt.
     final AS (
         -- ergänzt: XMLTV-Zuordnung oder Staffel/Folge aus eplists (dann baut description_change die Beschreibung)
         SELECT o.*,
                (o.other_xmltv_event_id IS NOT NULL OR o.xmltv_event_id IS NOT NULL OR o.eplist_id IS NOT NULL) AS enhance
           FROM other o
     ),
+    --
+    -- src: die fertige Zeile je Sendung, so wie sie in epg_merge stehen soll. Die Beschreibung ergänzter Sendungen baut
+    -- merge_description (ruft description_change auf, die der Benutzer anpassen kann); Altersfreigabe bevorzugt vom VDR.
     src AS (
         SELECT f.vdr_event_id, f.channel_id, f.channel_group, f.start_time, f.stop_time, f.xmltv_event_id,
                f.other_xmltv_event_id, f.title, f.short_text,
@@ -1625,11 +1672,16 @@ BEGIN
                f.category, f.status, f.difference, f.enhance AS enhanced
           FROM final f
     ),
+    --
+    -- del, upd, INSERT: epg_merge mit src abgleichen. Schlüssel ist die Startzeit je Kanal.
+    -- del: Startzeiten, die es nicht mehr gibt, löschen.
     del AS (
         DELETE FROM epg_merge t
          WHERE t.channel_id = p_channel_id
            AND NOT EXISTS (SELECT 1 FROM src s WHERE s.start_time = t.start_time)
     ),
+    -- upd: bestehende Startzeiten nur ändern, wenn sich wirklich ein Wert geändert hat (IS DISTINCT FROM), damit
+    -- unveränderte Zeilen nicht geschrieben werden (weniger Schreiblast).
     upd AS (
         UPDATE epg_merge t
            SET vdr_event_id = s.vdr_event_id,
@@ -1658,6 +1710,7 @@ BEGIN
                (s.vdr_event_id, s.channel_group, s.stop_time, s.xmltv_event_id, s.other_xmltv_event_id, s.title, s.short_text,
                 s.description, s.aux, s.season, s.episode, s.eplist_id, s.parental_rating, s.category, s.status, s.difference, s.enhanced)
     )
+    -- INSERT: neue Startzeiten einfügen.
     INSERT INTO epg_merge(vdr_event_id, channel_id, channel_group, start_time, stop_time, xmltv_event_id, other_xmltv_event_id,
                           title, short_text, description, aux, season, episode, eplist_id, parental_rating, category, status, difference, enhanced)
     SELECT s.vdr_event_id, s.channel_id, s.channel_group, s.start_time, s.stop_time, s.xmltv_event_id, s.other_xmltv_event_id,
