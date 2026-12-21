@@ -1325,6 +1325,15 @@ CREATE OR REPLACE FUNCTION eplist_norm(p text) RETURNS text AS $$
     SELECT translate(p, '`''"„“”‚‘’´«»‹›', '')
 $$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
 
+-- Titel mit angehängtem Folgentitel ("Unsere Schule ist die Beste - Der blinde Passagier"): alle Aufteilungen an " - "
+-- (oder " – ") in Serie und Folge, n = Anzahl der Teile in der Serie
+CREATE OR REPLACE FUNCTION title_series(p_title text) RETURNS TABLE(n integer, series text, episode text) AS $$
+    SELECT n, array_to_string(p.parts[1:n], ' - '), array_to_string(p.parts[n + 1:], ' - ')
+      FROM (SELECT regexp_split_to_array(p_title, ' [-–] ') AS parts) p
+     CROSS JOIN LATERAL generate_series(1, cardinality(p.parts) - 1) AS n
+     WHERE p_title ~ ' [-–] '
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+
 -- EPG eines Kanals zusammenführen (vdr_epg, xmltv_epg, eplists -> epg_merge). Geschrieben werden nur Unterschiede.
 -- SET jit = off: die große Anweisung würde sonst bei jedem Aufruf per JIT kompiliert (rund 1,2 s je Kanal).
 CREATE OR REPLACE procedure merge(p_channel_id text) AS $$
@@ -1425,6 +1434,29 @@ BEGIN
          ORDER BY coalesce(ve.start_time, cl.start_time, xe.start_time), ve.event_id, ve.title_match DESC NULLS LAST,
                   abs(xe.start_time - ve.start_time) NULLS LAST, xe.id
     ),
+    -- Titel mit angehängtem Folgentitel, z.B. "Unsere Schule ist die Beste - Der blinde Passagier": Ist der ganze Titel
+    -- keine Serie in eplists, aber der Teil vor einem " - " eine Serie und der Teil danach eine ihrer Folgen (wie im
+    -- EPG oder ohne Anführungszeichen), werden Titel und Kurztext getrennt. Der Kurztext des EPG entfällt dann, wie bei
+    -- angehängten Angaben im Kurztext. Bei mehreren " - " gewinnt die längste Serie. Über den Index (title, short_text).
+    tsplit AS MATERIALIZED (
+        SELECT DISTINCT ON (b.start_time) b.start_time, c.series, e.short_text
+          FROM base b
+         CROSS JOIN LATERAL title_series(b.title) c
+          JOIN eplists e ON e.title = c.series AND e.short_text = ANY (ARRAY[c.episode, eplist_norm(c.episode)])
+         WHERE b.title ~ ' [-–] '
+           AND NOT EXISTS (SELECT 1 FROM eplists x WHERE x.title = b.title)
+           AND e.short_text <> ''
+         ORDER BY b.start_time, c.n DESC, e.id
+    ),
+    base_t AS (
+        -- orig_title: für die Suche nach weiteren XMLTV-Sendungen (other), die den Titel noch ungetrennt haben
+        SELECT b.vdr_event_id, b.channel_id, b.channel_group, b.start_time, b.stop_time, b.xmltv_event_id,
+               coalesce(t.series, b.title) AS title, coalesce(t.short_text, b.short_text) AS short_text,
+               b.description, b.aux, b.season, b.episode, b.parental_rating, b.xmltv_rating, b.category, b.difference,
+               b.title AS orig_title
+          FROM base b
+          LEFT JOIN tsplit t ON t.start_time = b.start_time
+    ),
     -- Eplist-Zuordnung bei Kurztexten, die nicht exakt in eplists stehen (Erläuterung bei eplist). Kandidaten sind die
     -- Wortanfänge des Kurztexts ("Der", "Der rote", ..., der ganze Kurztext); rest ist, was im EPG-Kurztext dahinter
     -- steht. Ohne Rest passt nur ein Kurztext, bei dem allein die Anführungszeichen anders sind. Sonst muss der Rest mit
@@ -1436,7 +1468,7 @@ BEGIN
         -- Vorfilter: nur Kurztexte von Serien in eplists, die nicht exakt passen. Auch ohne Anführungszeichen und
         -- Anhang, dann kann noch ein Eplist-Kurztext mit Anführungszeichen passen ("Der Fall Dax" zu "Der Fall 'Dax'")
         SELECT b.start_time, b.title, b.short_text, b.season, b.episode
-          FROM base b
+          FROM base_t b
          WHERE EXISTS (SELECT 1 FROM eplists e WHERE e.title = b.title)
            AND NOT EXISTS (SELECT 1 FROM eplists e WHERE e.title = b.title AND e.short_text = b.short_text)
     ),
@@ -1522,7 +1554,7 @@ BEGIN
                CASE WHEN an.id IS NOT NULL THEN an.season WHEN px.id IS NOT NULL THEN px.season ELSE b.season END AS new_season,
                CASE WHEN an.id IS NOT NULL THEN an.episode WHEN px.id IS NOT NULL THEN px.episode ELSE b.episode END AS new_episode,
                px.short_text AS eplist_short_text
-          FROM base b
+          FROM base_t b
           LEFT JOIN LATERAL (
                     SELECT e.id FROM eplists e
                      WHERE e.title = b.title
@@ -1545,7 +1577,7 @@ BEGIN
         SELECT e1.vdr_event_id, e1.channel_id, e1.channel_group, e1.start_time, e1.stop_time, e1.xmltv_event_id,
                e1.title, coalesce(fx.short_text, e1.eplist_short_text, e1.short_text) AS short_text, e1.description, e1.aux,
                e1.new_season AS season, e1.new_episode AS episode, coalesce(e1.eplist_id, fx.id) AS eplist_id,
-               e1.parental_rating, e1.xmltv_rating, e1.category, e1.status, e1.difference
+               e1.parental_rating, e1.xmltv_rating, e1.category, e1.status, e1.difference, e1.orig_title
           FROM eplist e1
           LEFT JOIN LATERAL (
                     SELECT e.id, e.short_text FROM eplists e
@@ -1570,7 +1602,7 @@ BEGIN
                      WHERE cm2.channel_id = p_channel_id
                        AND cm2.merge > 1
                        AND xe2.start_time BETWEEN s.start_time - 599 AND s.start_time + 599
-                       AND xe2.title = s.title)
+                       AND xe2.title = s.orig_title)
                END AS other_xmltv_event_id
           FROM shorttext s
     ),
@@ -4491,16 +4523,30 @@ BEGIN
 
     IF TG_OP IN ('INSERT', 'UPDATE') THEN
         INSERT INTO epg_merge_pending (channel_id)
-        SELECT DISTINCT em.channel_id
+        SELECT em.channel_id
           FROM epg_merge em
          WHERE em.title IN (SELECT title FROM new_rows)
+        UNION
+        -- Titel mit angehängtem Folgentitel ("Serie - Folge", siehe merge)
+        SELECT em.channel_id
+          FROM epg_merge em
+         CROSS JOIN LATERAL title_series(em.title) c
+         WHERE em.title ~ ' [-–] '
+           AND c.series IN (SELECT title FROM new_rows)
         ON CONFLICT DO NOTHING;
     END IF;
     IF TG_OP IN ('DELETE', 'UPDATE') THEN
         INSERT INTO epg_merge_pending (channel_id)
-        SELECT DISTINCT em.channel_id
+        SELECT em.channel_id
           FROM epg_merge em
          WHERE em.title IN (SELECT title FROM old_rows)
+        UNION
+        -- Titel mit angehängtem Folgentitel ("Serie - Folge", siehe merge)
+        SELECT em.channel_id
+          FROM epg_merge em
+         CROSS JOIN LATERAL title_series(em.title) c
+         WHERE em.title ~ ' [-–] '
+           AND c.series IN (SELECT title FROM old_rows)
         ON CONFLICT DO NOTHING;
     END IF;
     RETURN NULL;

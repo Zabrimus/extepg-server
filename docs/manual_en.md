@@ -26,7 +26,10 @@ The server collects EPG from several sources, merges it and passes it on to the 
    or "Altersfreigabe". The short text is then replaced by the one from the episode list. If something like "- Teil 2"
    or "kehrt zurück" follows instead, it belongs to the episode title and the shorter episode list entry is not used.
    Quotation marks are ignored in the comparison: "Der Fall `Dax'" in the EPG matches "Der Fall 'Dax'" in the episode
-   list, and so does "Der Fall Dax".
+   list, and so does "Der Fall Dax". If the broadcaster appends the episode title to the title ("Unsere Schule ist die
+   Beste - Der blinde Passagier"), title and short text are split when the part before " - " is a series in the episode
+   lists and the part after it one of its episodes; the broadcaster's short text is dropped then. If the whole title is
+   a series in the episode lists, it stays unchanged.
 4. **Search timers:** Right after that the [search timers](#search-timers) run and create timers for matching
    programmes. If neither the EPG nor a search timer or timer has changed since the last run, the run is skipped, but
    they run again after one hour at the latest.

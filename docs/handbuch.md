@@ -27,7 +27,10 @@ Der Server sammelt EPG aus mehreren Quellen, führt es zusammen und gibt es an d
    zur Folge passen), „...“, „(WH vom …“ oder „Altersfreigabe“. Der Kurztext wird dann durch den aus der
    Episodenliste ersetzt. Folgt dagegen etwas wie „- Teil 2“ oder „kehrt zurück“, gehört es zum Titel der Folge, und
    der kürzere Eintrag der Episodenliste wird nicht genommen. Anführungszeichen zählen beim Vergleich nicht:
-   „Der Fall `Dax'“ im EPG passt zu „Der Fall 'Dax'“ in der Episodenliste, ebenso „Der Fall Dax“.
+   „Der Fall `Dax'“ im EPG passt zu „Der Fall 'Dax'“ in der Episodenliste, ebenso „Der Fall Dax“. Hängt der Sender
+   den Folgentitel an den Titel an („Unsere Schule ist die Beste - Der blinde Passagier“), werden Titel und Kurztext
+   getrennt, wenn der Teil vor „ - “ eine Serie der Episodenlisten ist und der Teil danach eine ihrer Folgen; der
+   Kurztext des Senders entfällt dann. Steht der ganze Titel als Serie in den Episodenlisten, bleibt er unverändert.
 4. **Suchtimer:** Direkt danach laufen die [Suchtimer](#suchtimer) und legen für passende Sendungen Timer an. Hat sich
    seit dem letzten Lauf weder das EPG noch ein Suchtimer oder Timer geändert, fällt der Lauf aus, spätestens nach einer
    Stunde laufen sie aber wieder.
