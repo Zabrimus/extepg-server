@@ -181,7 +181,7 @@ The table is `UNLOGGED` (no WAL), because its content can be recalculated from t
 | `parental_rating`, `category` | Age rating and categories |
 | `status` | Processing state during merging |
 | `difference` | Intended for the deviation between the sources, currently never set |
-| `enhanced` | the description was extended by `description_change` (rows with an XMLTV event) |
+| `enhanced` | the description was extended by `description_change` (rows with an XMLTV event or an `eplists` entry) |
 
 There are deliberately no foreign keys to `vdr_epg` and `xmltv_epg`, because an entry can exist without a VDR event.
 

@@ -13,8 +13,13 @@ The server collects EPG from several sources, merges it and passes it on to the 
 2. **External sources:** XMLTV files from external grabbers and the two internal grabbers.
 3. **Merging:** About every ten minutes the server merges the sources per VDR channel, but only for
    channels whose EPG or mapping has changed since. Which source belongs to which
-   channel is set by the [channel mapping](#channel-mapping). Season and episode are added from the episode lists of
-   eplists.de.
+   channel is set by the [channel mapping](#channel-mapping). An XMLTV programme belongs to a VDR programme if the title
+   is similar and start and end differ by at most 15 minutes, or, with a different title (e.g. the original title), if
+   start and end differ by at most 3 minutes. An XMLTV programme without a counterpart whose time is more than half
+   covered by VDR programmes is dropped: the broadcaster's schedule applies there. Otherwise it is cut to the gap in the
+   VDR EPG (e.g. a film interrupted by a regional window); if less than 5 minutes remain, it is dropped. Season and
+   episode are added from the episode lists of eplists.de when title and short text match exactly, also for programmes
+   that only exist in the VDR's EPG.
 4. **Search timers:** Right after that the [search timers](#search-timers) run and create timers for matching
    programmes. If neither the EPG nor a search timer or timer has changed since the last run, the run is skipped, but
    they run again after one hour at the latest.

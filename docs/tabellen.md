@@ -181,7 +181,7 @@ Die Tabelle ist `UNLOGGED` (kein WAL), weil sich ihr Inhalt jederzeit aus den Qu
 | `parental_rating`, `category` | Altersfreigabe und Kategorien |
 | `status` | Bearbeitungsstand beim Zusammenführen |
 | `difference` | vorgesehen für die Abweichung zwischen den Quellen, wird derzeit nicht gesetzt |
-| `enhanced` | die Beschreibung wurde mit `description_change` erweitert (Zeilen mit XMLTV-Event) |
+| `enhanced` | die Beschreibung wurde mit `description_change` erweitert (Zeilen mit XMLTV-Event oder Eintrag in `eplists`) |
 
 Auf `vdr_epg` und `xmltv_epg` gibt es bewusst keine Fremdschlüssel, weil ein Eintrag auch ohne VDR-Event existieren kann.
 

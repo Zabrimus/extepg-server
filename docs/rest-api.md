@@ -208,7 +208,7 @@ Antworten:
 Der VDR meldet alle Event-IDs, die er aktuell kennt. Das Plugin sendet diese Liste etwa alle 2 Minuten. Der Server sucht Host und Port des VDR in `vdrs`, antwortet dann mit `200` und rechnet in einem eigenen virtuellen Thread weiter:
 
 1. `classify_event_ids_rows(input)` vergleicht die gemeldeten IDs mit `epg_merge` und bildet vier Listen, als eine Zeile je Liste und Kanal. Der Server fragt jede Liste einzeln ab, ohne Sortierung über das ganze Ergebnis und mit `work_mem = 64MB` für diese Transaktion, damit keine Temp-Dateien entstehen (`classify_event_ids` liefert dieselben Listen als je ein JSON-Objekt). Werte, die keine ganze Zahl im `int`-Bereich sind, und Kanäle, deren Wert kein Array ist, werden ignoriert:
-   - `epg_new_xmltv` (Liste 1): XMLTV-Events, die dem VDR noch fehlen. Bereits beendete Sendungen werden nicht nachgeliefert.
+   - `epg_new_xmltv` (Liste 1): XMLTV-Events, die dem VDR noch fehlen. Bereits beendete Sendungen werden nicht nachgeliefert. Dazu kommen XMLTV-Events, die der VDR schon hat, deren Start oder Dauer laut `xmltv_times` aber nicht mehr zu `epg_merge` passen (z.B. auf eine Lücke im VDR-EPG zugeschnitten); das Plugin übernimmt dann die neuen Zeiten.
    - `epg_unknown_xmltv` (Liste 2): IDs über `0xFFFF`, die es auf dem Server nicht mehr gibt.
    - `epg_xmltv_vdr` (Liste 3): XMLTV-IDs, zu denen es inzwischen ein VDR-Event gibt.
    - `epg_new_vdr` (Liste 4): noch nicht beendete VDR-Events, die dem VDR fehlen. Diese Liste ist normalerweise leer.
@@ -226,9 +226,14 @@ Body: JSON-Objekt, Schlüssel ist die Kanal-ID, Wert ist ein Array der Event-IDs
 ```json
 {
   "S19.2E-1-1019-10301": [12345, 12346, 70001],
-  "S19.2E-1-1019-10302": [4711]
+  "S19.2E-1-1019-10302": [4711],
+  "xmltv_times": {
+    "S19.2E-1-1019-10301": [[70001, 1797865200, 3600]]
+  }
 }
 ```
+
+`xmltv_times` ist kein Kanal: Neuere Plugins melden darin Start (Unix-Zeit) und Dauer (Sekunden) der XMLTV-Events, die sie selbst angelegt haben (ID über `0xFFFF`), als `[id, start, dauer]`. Ältere Plugins senden den Schlüssel nicht; ungültige Einträge werden ignoriert.
 
 Antworten:
 - `200`: angenommen. Fehler bei der weiteren Verarbeitung erscheinen nur im Log.

@@ -13,8 +13,14 @@ Der Server sammelt EPG aus mehreren Quellen, führt es zusammen und gibt es an d
 2. **Externe Quellen:** XMLTV-Dateien externer Grabber und die beiden internen Grabber.
 3. **Zusammenführen:** Etwa alle zehn Minuten führt der Server die Quellen je VDR-Kanal zusammen, und zwar
    nur für Kanäle, deren EPG oder Zuordnung sich seitdem geändert hat. Welche Quelle zu
-   welchem Kanal gehört, legt die [Kanalzuordnung](#kanalzuordnung) fest. Staffel und Folge werden mit den
-   Episodenlisten von eplists.de ergänzt.
+   welchem Kanal gehört, legt die [Kanalzuordnung](#kanalzuordnung) fest. Eine XMLTV-Sendung gehört zu einer
+   VDR-Sendung, wenn der Titel ähnlich ist und Start und Ende höchstens 15 Minuten abweichen, oder bei anderem Titel
+   (z.B. Originaltitel) Start und Ende höchstens 3 Minuten abweichen. Eine XMLTV-Sendung ohne Gegenstück, deren Zeit
+   zu mehr als der Hälfte von VDR-Sendungen belegt ist, wird verworfen: Dort gilt das Programm des Senders. Sonst
+   wird sie auf die Lücke im VDR-EPG gekürzt (z.B. ein Film, den ein Regionalfenster unterbricht); bleiben weniger als
+   5 Minuten, entfällt sie.
+   Staffel und Folge werden mit den Episodenlisten von eplists.de ergänzt, wenn Titel und Kurztext exakt
+   übereinstimmen, auch bei Sendungen, für die es nur das EPG des VDR gibt.
 4. **Suchtimer:** Direkt danach laufen die [Suchtimer](#suchtimer) und legen für passende Sendungen Timer an. Hat sich
    seit dem letzten Lauf weder das EPG noch ein Suchtimer oder Timer geändert, fällt der Lauf aus, spätestens nach einer
    Stunde laufen sie aber wieder.

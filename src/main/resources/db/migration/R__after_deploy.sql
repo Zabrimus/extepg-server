@@ -221,12 +221,15 @@ BEGIN
 
     -- Debugging und zur Ansicht
     -- Auskommentieren oder entfernen, falls nicht gewünscht
-    result := result || chr(10) || chr(10);
-    FOR dbg IN select distinct d.* from epg_merge_xmltv_descriptions(toinsert.channel_id, toinsert.start_time) d
-        LOOP
-            result := result || '(Quelle: ' || dbg.source || ')' || chr(10);
-            result := result || dbg.description || chr(10) || chr(10);
-        END LOOP;
+    -- Nur mit XMLTV: ohne XMLTV gäbe es nur die VDR-Beschreibung, die oben schon steht.
+    IF toinsert.xmltv_event_id IS NOT NULL OR toinsert.other_xmltv_event_id IS NOT NULL THEN
+        result := result || chr(10) || chr(10);
+        FOR dbg IN select distinct d.* from epg_merge_xmltv_descriptions(toinsert.channel_id, toinsert.start_time) d
+            LOOP
+                result := result || '(Quelle: ' || dbg.source || ')' || chr(10);
+                result := result || dbg.description || chr(10) || chr(10);
+            END LOOP;
+    END IF;
 
     RETURN result;
 END;

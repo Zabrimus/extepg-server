@@ -1324,26 +1324,31 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE procedure merge(p_channel_id text) AS $$
 DECLARE
     v_channel_group text;
+    v_has_vdr       boolean;
 BEGIN
-    SELECT max(cm.channel_group)
-      INTO v_channel_group
+    SELECT max(cm.channel_group), bool_or(cm.source = 'vdr')
+      INTO v_channel_group, v_has_vdr
       FROM channel_mapping cm
-     WHERE cm.channel_id = p_channel_id
-       AND cm.channel_group IS NOT NULL;
+     WHERE cm.channel_id = p_channel_id;
 
     -- Zeilen neu berechnen und nur Unterschiede schreiben: Zeilen, deren Startzeit wegfällt, löschen, geänderte
     -- Zeilen ändern, neue einfügen. Alle Teile sehen den Stand vor der Anweisung.
     WITH base AS (
         -- eine Zeile je Startzeit: dieselbe Auswahl wie bisher über ORDER BY und ON CONFLICT DO NOTHING
-        SELECT DISTINCT ON (coalesce(ve.start_time, xe.start_time))
+        SELECT DISTINCT ON (coalesce(ve.start_time, cl.start_time, xe.start_time))
                ve.event_id AS vdr_event_id,
                coalesce(ve.channel_id, cm.channel_id) AS channel_id,
                v_channel_group AS channel_group,
-               coalesce(ve.start_time, xe.start_time) AS start_time,
-               coalesce(ve.stop_time, xe.stop_time) AS stop_time,
+               coalesce(ve.start_time, cl.start_time, xe.start_time) AS start_time,
+               coalesce(ve.stop_time, cl.stop_time, xe.stop_time) AS stop_time,
                xe.id AS xmltv_event_id,
                coalesce(ve.title, xe.title) AS title,
-               coalesce(xe.short_text, ve.short_text) AS short_text, -- erst xmltv, dann vdr
+               -- erst xmltv, dann vdr; bei Zuordnung nur über die Zeit ist der XMLTV-Titel ein anderer (oft
+               -- englischer Originaltitel), dann passt der Kurztext des VDR besser
+               CASE WHEN ve.title_match IS FALSE
+                    THEN coalesce(ve.short_text, xe.short_text)
+                    ELSE coalesce(xe.short_text, ve.short_text)
+                   END AS short_text,
                coalesce(xe.description, ve.description) AS description,
                ve.aux AS aux,
                (regexp_match(xe.episode_num, 'S(\d+)\W?E(\d+)'))[1]::integer AS season,
@@ -1358,24 +1363,65 @@ BEGIN
           LEFT JOIN xmltv_channel xc on cm.ext_id = xc.ext_id AND cm.merge = 1 AND xc.source = cm.source
           LEFT JOIN xmltv_epg xe on xc.id = xe.xmltv_channel_id
           LEFT JOIN LATERAL (
-                    SELECT v.* FROM vdr_epg v
+                    SELECT v.*, NULL::boolean AS title_match FROM vdr_epg v
                      WHERE xe.id IS NULL
                        AND cm.source = 'vdr'
                        AND v.channel_id = cm.channel_id
                     UNION ALL
-                    SELECT v.* FROM vdr_epg v
-                     WHERE xe.id IS NOT NULL
-                       AND v.channel_id = cm.channel_id
-                       AND v.start_time BETWEEN xe.start_time - 899 AND xe.start_time + 899
-                       AND (xe.stop_time IS NULL OR abs(xe.stop_time - v.stop_time) < 900)
-                       AND public.similarity(coalesce(xe.title, v.title), v.title) > 0.8
+                    -- XMLTV-Sendung zu VDR-Sendung: ähnlicher Titel und Zeiten innerhalb von 15 Minuten, oder bei
+                    -- anderem Titel (Originaltitel, Folgentitel, Zusätze) Start und Ende innerhalb von 3 Minuten
+                    SELECT m.* FROM (
+                        SELECT v.*, public.similarity(coalesce(xe.title, v.title), v.title) > 0.8 AS title_match
+                          FROM vdr_epg v
+                         WHERE xe.id IS NOT NULL
+                           AND v.channel_id = cm.channel_id
+                           AND v.start_time BETWEEN xe.start_time - 899 AND xe.start_time + 899
+                           AND (xe.stop_time IS NULL OR abs(xe.stop_time - v.stop_time) < 900)
+                    ) m
+                     WHERE m.title_match
+                        OR (abs(m.start_time - xe.start_time) <= 180
+                            AND xe.stop_time IS NOT NULL
+                            AND abs(m.stop_time - xe.stop_time) <= 180)
                 ) ve ON true
+          -- reine XMLTV-Sendung auf die Lücke im VDR-EPG zuschneiden: Beginn hinter eine VDR-Sendung, die schon läuft,
+          -- Ende vor die nächste VDR-Sendung (z.B. Film, den ein Regionalfenster unterbricht)
+          LEFT JOIN LATERAL (
+                    SELECT g.start_time,
+                           coalesce((SELECT min(v.start_time) FROM vdr_epg v
+                                      WHERE v.channel_id = cm.channel_id
+                                        AND v.start_time >= g.start_time
+                                        AND v.start_time < xe.stop_time), xe.stop_time) AS stop_time
+                      FROM (SELECT greatest(xe.start_time,
+                                            coalesce((SELECT max(v.stop_time) FROM vdr_epg v
+                                                       WHERE v.channel_id = cm.channel_id
+                                                         AND v.start_time <= xe.start_time
+                                                         AND v.stop_time > xe.start_time), xe.start_time)) AS start_time) g
+                ) cl ON ve.event_id IS NULL AND xe.id IS NOT NULL AND v_has_vdr AND xe.stop_time > xe.start_time
          WHERE cm.channel_id = p_channel_id
            AND coalesce(ve.start_time, xe.start_time) is not null
-         ORDER BY coalesce(ve.start_time, xe.start_time), ve.event_id, abs(xe.start_time - ve.start_time) NULLS LAST, xe.id
+           -- zugeschnitten und kürzer als 5 Minuten: verwerfen
+           AND (cl.start_time IS NULL
+                OR (cl.start_time = xe.start_time AND cl.stop_time = xe.stop_time)
+                OR cl.stop_time - cl.start_time >= 300)
+           -- XMLTV-Sendung ohne passende VDR-Sendung verwerfen, wenn VDR-Sendungen zusammen mehr als die Hälfte ihrer
+           -- Zeit belegen: dort gilt das Programm des Senders, sonst stünde die Sendung doppelt im EPG. Zusammengezählt,
+           -- weil lange XMLTV-Blöcke ("Sendepause", "Keine Programminformation") viele kurze VDR-Sendungen überdecken.
+           AND NOT (ve.event_id IS NULL
+                    AND xe.id IS NOT NULL
+                    AND xe.stop_time > xe.start_time
+                    AND v_has_vdr
+                    AND (SELECT coalesce(sum(least(v2.stop_time, xe.stop_time) - greatest(v2.start_time, xe.start_time)), 0)
+                           FROM vdr_epg v2
+                          WHERE v2.channel_id = cm.channel_id
+                            AND v2.start_time < xe.stop_time
+                            AND v2.stop_time > xe.start_time) * 2 > xe.stop_time - xe.start_time)
+         -- je Startzeit: zuerst die Zuordnung über den Titel, dann die kleinste Zeitabweichung
+         ORDER BY coalesce(ve.start_time, cl.start_time, xe.start_time), ve.event_id, ve.title_match DESC NULLS LAST,
+                  abs(xe.start_time - ve.start_time) NULLS LAST, xe.id
     ),
     eplist AS (
-        -- Status 3: Staffel/Folge aus XMLTV passen zu eplists; Status 4: passen nicht, Werte aus eplists
+        -- Status 3: Staffel/Folge aus XMLTV passen zu eplists; Status 4: passen nicht oder fehlen, Werte aus eplists.
+        -- Auch für Sendungen ohne XMLTV-Zuordnung (nur VDR-EIT): Titel und Kurztext müssen exakt passen.
         SELECT b.*,
                CASE WHEN ex.id IS NOT NULL THEN 3 WHEN an.id IS NOT NULL THEN 4 ELSE 1 END AS status,
                coalesce(ex.id, an.id) AS eplist_id,
@@ -1384,8 +1430,7 @@ BEGIN
           FROM base b
           LEFT JOIN LATERAL (
                     SELECT e.id FROM eplists e
-                     WHERE b.xmltv_event_id IS NOT NULL
-                       AND e.title = b.title
+                     WHERE e.title = b.title
                        AND e.short_text = b.short_text
                        AND e.season = coalesce(b.season, -1)
                        AND e.episode = coalesce(b.episode, -1)
@@ -1394,7 +1439,6 @@ BEGIN
           LEFT JOIN LATERAL (
                     SELECT e.id, e.season, e.episode FROM eplists e
                      WHERE ex.id IS NULL
-                       AND b.xmltv_event_id IS NOT NULL
                        AND e.title = b.title
                        AND e.short_text = b.short_text
                      ORDER BY e.id
@@ -1410,7 +1454,6 @@ BEGIN
           LEFT JOIN LATERAL (
                     SELECT e.id, e.short_text FROM eplists e
                      WHERE e1.eplist_id IS NULL
-                       AND e1.xmltv_event_id IS NOT NULL
                        AND e1.new_season IS NOT NULL
                        AND e1.new_episode IS NOT NULL
                        AND e.season = e1.new_season
@@ -1436,8 +1479,9 @@ BEGIN
           FROM shorttext s
     ),
     final AS (
+        -- ergänzt: XMLTV-Zuordnung oder Staffel/Folge aus eplists (dann baut description_change die Beschreibung)
         SELECT o.*,
-               (o.other_xmltv_event_id IS NOT NULL OR o.xmltv_event_id IS NOT NULL) AS enhance
+               (o.other_xmltv_event_id IS NOT NULL OR o.xmltv_event_id IS NOT NULL OR o.eplist_id IS NOT NULL) AS enhance
           FROM other o
     ),
     src AS (
@@ -2717,7 +2761,22 @@ WITH input AS (
       AND (v.value #>> '{}') ~ '^[0-9]{1,10}$'
       AND (v.value #>> '{}')::bigint <= 2147483647
 ),
-     -- 1. xmltv_event_id nicht in der Parameterliste, xmltv NOT NULL, vdr NULL
+     -- Start und Dauer der XMLTV-Sendungen, die das Plugin selbst angelegt hat (neuere Plugins):
+     -- {"xmltv_times": {"<Kanal>": [[id, start_time, duration], ...]}}. Kein Kanal, nur Zusatzangabe.
+     times AS (
+         SELECT e.key AS channel_id, (t.value ->> 0)::int AS id,
+                (t.value ->> 1)::bigint AS start_time, (t.value ->> 2)::bigint AS duration
+         FROM jsonb_each(CASE WHEN jsonb_typeof(p_input -> 'xmltv_times') = 'object'
+                              THEN p_input -> 'xmltv_times' ELSE '{}'::jsonb END) AS e(key, value),
+              jsonb_array_elements(CASE WHEN jsonb_typeof(e.value) = 'array' THEN e.value ELSE '[]'::jsonb END) AS t(value)
+         WHERE jsonb_typeof(t.value) = 'array'
+           AND jsonb_array_length(t.value) = 3
+           AND (t.value ->> 0) ~ '^[0-9]{1,10}$' AND (t.value ->> 0)::bigint <= 2147483647
+           AND (t.value ->> 1) ~ '^[0-9]{1,12}$'
+           AND (t.value ->> 2) ~ '^[0-9]{1,9}$'
+     ),
+     -- 1. xmltv_event_id nicht in der Parameterliste, xmltv NOT NULL, vdr NULL; dazu Sendungen, die der VDR schon hat,
+     --    deren Zeiten sich aber geändert haben (z.B. auf eine Lücke im VDR-EPG zugeschnitten)
      l1 AS (
          SELECT m.channel_id,
                 jsonb_agg(jsonb_build_object('title', coalesce(m.title, ''),
@@ -2736,9 +2795,13 @@ WITH input AS (
            AND m.vdr_event_id IS NULL
            -- bereits beendete Sendungen nicht nachliefern (epg_merge enthält noch die letzte Stunde)
            AND m.stop_time > extract(epoch from now())
-           AND NOT EXISTS (SELECT 1 FROM input i
-                           WHERE i.channel_id = m.channel_id
-                             AND i.id = m.xmltv_event_id)
+           AND (NOT EXISTS (SELECT 1 FROM input i
+                            WHERE i.channel_id = m.channel_id
+                              AND i.id = m.xmltv_event_id)
+                OR EXISTS (SELECT 1 FROM times t
+                            WHERE t.channel_id = m.channel_id
+                              AND t.id = m.xmltv_event_id
+                              AND (t.start_time <> m.start_time OR t.duration <> m.stop_time - m.start_time)))
          GROUP BY m.channel_id
      ),
      -- 2. Parameterwerte > 0xFFFF, die nicht als xmltv_event_id in der Tabelle stehen

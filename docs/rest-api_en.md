@@ -208,7 +208,7 @@ Responses:
 The VDR reports all event IDs it currently knows. The plugin sends this list about every 2 minutes. The server looks up the VDR's host and port in `vdrs`, then answers `200` and continues in its own virtual thread:
 
 1. `classify_event_ids_rows(input)` compares the reported IDs with `epg_merge` and builds four lists, as one row per list and channel. The server queries each list separately, without sorting the whole result and with `work_mem = 64MB` for this transaction, so that no temporary files are written (`classify_event_ids` returns the same lists as one JSON object each). Values that are not integers in the `int` range, and channels whose value is not an array, are ignored:
-   - `epg_new_xmltv` (list 1): XMLTV events the VDR does not have yet. Programmes that have already ended are not sent.
+   - `epg_new_xmltv` (list 1): XMLTV events the VDR does not have yet. Programmes that have already ended are not sent. In addition, XMLTV events the VDR already has, but whose start or duration according to `xmltv_times` no longer match `epg_merge` (e.g. cut to a gap in the VDR EPG); the plugin then applies the new times.
    - `epg_unknown_xmltv` (list 2): IDs above `0xFFFF` that no longer exist on the server.
    - `epg_xmltv_vdr` (list 3): XMLTV IDs for which a VDR event now exists.
    - `epg_new_vdr` (list 4): VDR events that have not ended yet and that the VDR is missing. This list is normally empty.
@@ -226,9 +226,14 @@ Body: JSON object. The key is the channel ID, the value is an array of event IDs
 ```json
 {
   "S19.2E-1-1019-10301": [12345, 12346, 70001],
-  "S19.2E-1-1019-10302": [4711]
+  "S19.2E-1-1019-10302": [4711],
+  "xmltv_times": {
+    "S19.2E-1-1019-10301": [[70001, 1797865200, 3600]]
+  }
 }
 ```
+
+`xmltv_times` is not a channel: newer plugins report the start (Unix time) and duration (seconds) of the XMLTV events they created themselves (ID above `0xFFFF`), as `[id, start, duration]`. Older plugins do not send the key; invalid entries are ignored.
 
 Responses:
 - `200`: accepted. Errors in the later processing only show up in the log.
