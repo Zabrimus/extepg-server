@@ -356,3 +356,42 @@ Die Seite aktualisiert den Status alle 5 Sekunden.
 - **EPG exportieren** lädt das komplette zusammengeführte EPG als `epg.data` im Format des VDR herunter.
 - **Kanalzuordnung exportieren** lädt die aktuelle Zuordnung als `channelmap.conf` herunter. Abgelegt unter
   `/etc/extepg/channelmap.conf` dient sie als Sicherung, siehe README.
+
+## Diagnose
+
+Vorbereitete Abfragen zur Fehlersuche, etwa wenn eine Sendung nicht ergänzt wird oder eine Sendung an der falschen
+Stelle steht. Die Abfragen lesen nur, ändern nichts und brechen nach 60 Sekunden ab. Angezeigt werden höchstens
+1.000 Zeilen.
+
+1. Oben die **Diagnose** wählen; darunter steht, was sie zeigt.
+2. Die Felder ausfüllen, die die Diagnose braucht (mit * markiert, die anderen sind optional). Als **Kanal-ID** lässt
+   sich ein Kanal aus der Liste wählen oder eine ID eintippen, z. B. `C-61441-10002-53326`. **Titel** sucht nach
+   einem Teil des Titels, ohne Rücksicht auf Groß- und Kleinschreibung.
+3. **Ausführen** (oder Enter). Unter *SQL-Abfrage* steht die Abfrage mit den eingesetzten Werten.
+
+| Diagnose | Zeigt |
+|---|---|
+| Quellen eines Kanals | Zuordnungen des Kanals mit Anzahl und Zeitraum der XMLTV-Sendungen je Quelle, dazu VDR-EPG und zusammengeführtes EPG |
+| Herkunft des zusammengeführten EPG | Zeilen je Kanal danach gruppiert, ob sie aus VDR, XMLTV oder einer Eplist stammen und ob sie ergänzt wurden |
+| Ausstrahlungen eines Titels | alle Ausstrahlungen eines Titels mit Kurztexten, Staffel/Folge und Ergänzungsstatus |
+| Zuordnung VDR zu XMLTV prüfen | je VDR-Sendung die XMLTV-Sendungen in der Nähe und welche Regel des Zusammenführens greift |
+| Reine XMLTV-Sendungen im VDR-Zeitraum | XMLTV-Sendungen ohne VDR-Gegenstück in einem Zeitraum, für den der VDR schon EPG hat, mit den überlappenden VDR-Sendungen |
+| Zeitraum eines Kanals | VDR-EPG, XMLTV-Sendungen und zusammengeführtes EPG eines Kanals in einem Zeitraum |
+| Eplist-Einträge | Einträge der Episodenlisten zu einem Serientitel |
+| VDRs | registrierte VDRs mit Plugin-Version, letztem Kontakt, Wake-on-LAN und Timern je Status |
+| Timer | Timer mit Abgleichstatus und Timerzeilen |
+| Serverstatus | Tabelle `status`, wartende Kanäle, letzte Migrationen, Datenbank |
+| Tabellen und Schreiblast | Größe der Tabellen und Schreibvorgänge pro Stunde |
+| Eigene Abfrage | beliebiges SQL, siehe unten |
+
+**Eigene Abfrage:** Hier lässt sich beliebiges SQL eingeben, etwa eine Abfrage, die der Entwickler geschickt hat.
+*Ausführen* oder Strg+Enter startet sie. Für sie gelten dieselben Grenzen wie oben, Daten ändern kann sie also nicht
+(z. B. „cannot execute DELETE in a read-only transaction“). Erlaubt ist genau eine Anweisung; ein Semikolon am Ende
+ist in Ordnung, danach darf aber nichts mehr folgen. Jede eigene Abfrage steht mit ihrem SQL im Server-Log.
+Nach einer vordefinierten Diagnose übernimmt **Als eigene Abfrage bearbeiten** deren SQL mit den eingesetzten Werten
+in das Eingabefeld, um sie abzuwandeln.
+
+**Bericht für den Entwickler:** Jede Ausführung kommt mit Parametern, Abfrage und Ergebnis in den Bericht der
+Sitzung (die letzten 20). **Bericht herunterladen** liefert ihn als Markdown-Datei mit Server- und
+Datenbankversion; diese Datei kann man dem Entwickler schicken, etwa in einem Issue. Lange Texte sind darin auf
+300 Zeichen gekürzt. **Bericht leeren** fängt neu an.

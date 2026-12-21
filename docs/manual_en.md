@@ -343,3 +343,38 @@ The page refreshes the status every 5 seconds.
 - **Export EPG** downloads the complete merged EPG as `epg.data` in VDR format.
 - **Export channel mapping** downloads the current mapping as `channelmap.conf`. Stored as
   `/etc/extepg/channelmap.conf` it serves as a backup, see README.
+
+## Diagnosis
+
+Prepared queries for troubleshooting, e.g. when an event is not enhanced or an event shows up in the wrong place. The
+queries only read, change nothing and are cancelled after 60 seconds. At most 1,000 rows are shown.
+
+1. Choose the **Diagnosis** at the top; below it is a description of what it shows.
+2. Fill in the fields the diagnosis needs (marked with *, the others are optional). As **Channel ID** pick a channel
+   from the list or type an ID, e.g. `C-61441-10002-53326`. **Title** searches for part of the title, ignoring case.
+3. **Run** (or Enter). *SQL query* shows the query with the values filled in.
+
+| Diagnosis | Shows |
+|---|---|
+| Sources of a channel | mappings of the channel with number and time range of XMLTV events per source, plus VDR EPG and merged EPG |
+| Origin of the merged EPG | rows per channel grouped by whether they come from VDR, XMLTV or an eplist and whether they were enhanced |
+| Airings of a title | all airings of a title with short texts, season/episode and enhanced status |
+| Check VDR to XMLTV matching | for every VDR event the nearby XMLTV events and which merge rule applies |
+| XMLTV-only events in the VDR range | XMLTV events without a VDR counterpart in a period the VDR already has EPG for, with the overlapping VDR events |
+| Time range of a channel | VDR EPG, XMLTV events and merged EPG of a channel in a time range |
+| Eplist entries | episode list entries for a series title |
+| VDRs | registered VDRs with plugin version, last contact, Wake-on-LAN and timers per status |
+| Timers | timers with sync status and timer lines |
+| Server status | table `status`, waiting channels, latest migrations, database |
+| Tables and write load | table sizes and writes per hour |
+| Custom query | any SQL, see below |
+
+**Custom query:** Enter any SQL here, e.g. a query sent by the developer. *Run* or Ctrl+Enter executes it. The same
+limits as above apply, so it cannot change data (e.g. "cannot execute DELETE in a read-only transaction"). Exactly one
+statement is allowed; a trailing semicolon is fine, but nothing may follow it. Every custom query is logged with its
+SQL in the server log. After running a predefined diagnosis, **Edit as custom query** copies its SQL with the values
+filled in into the input field so it can be modified.
+
+**Report for the developer:** Every run is added to the session's report with its parameters, query and result (the
+last 20). **Download report** returns it as a Markdown file including server and database version; send this file to
+the developer, e.g. in an issue. Long texts are cut to 300 characters there. **Clear report** starts over.
