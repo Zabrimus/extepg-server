@@ -177,6 +177,37 @@ public class GuiDao {
     }
 
     /**
+     * Programmübersicht: Treffer der Filter über den ganzen EPG-Zeitraum (siehe get_epg_overview_hits).
+     * mode "list" (Sendungen, die nach from enden, mit Gesamtzahl), "next" (ab from) oder "prev" (vor from, rückwärts).
+     */
+    public EpgGridModel.HitResult getEpgOverviewHits(String vdr, String group, Collection<String> categories,
+                                                     int minStars, boolean timerOnly, int minFsk,
+                                                     long from, String mode, int limit) {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement(
+                     "select get_epg_overview_hits(?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+
+            ps.setString(1, vdr);
+            ps.setString(2, group);
+            ps.setArray(3, con.createArrayOf("text", categories.toArray()));
+            ps.setInt(4, minStars);
+            ps.setBoolean(5, timerOnly);
+            ps.setInt(6, minFsk);
+            ps.setLong(7, from);
+            ps.setString(8, mode);
+            ps.setInt(9, limit);
+
+            try (ResultSet result = ps.executeQuery()) {
+                String json = result.next() ? result.getString(1) : null;
+                return json == null ? new EpgGridModel.HitResult(0L, List.of()) : Mapper.toEpgGridHitResult(json);
+            }
+        } catch (SQLException | RuntimeException e) {
+            Log.error("Error reading epg overview hits", e);
+            throw new LocalizedException("error.data.read", e, e.getMessage());
+        }
+    }
+
+    /**
      * Eine Sendung der Programmübersicht für den Dialog mit der Beschreibung; null, wenn es sie nicht mehr gibt.
      */
     public EpgModel getEpgOverviewEntry(String channelId, long startTime, String vdr) {

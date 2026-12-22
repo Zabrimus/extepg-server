@@ -135,6 +135,10 @@ public class Mapper {
         return fromJsonList(channels, EpgGridModel.Channel.class);
     }
 
+    public static EpgGridModel.HitResult toEpgGridHitResult(String hits) {
+        return fromJson(hits, EpgGridModel.HitResult.class);
+    }
+
     public static List<VdrChannelWithMappingsModel> toVdrChannelWithMappingsModel(String channels) {
         return fromJsonList(channels, VdrChannelWithMappingsModel.class);
     }

@@ -21,6 +21,18 @@ public class EpgModel {
     @JsonProperty("timezone")
     private String timeZone;
 
+    // FSK in Jahren, null = keine Angabe
+    @JsonProperty("parental_rating")
+    private Integer parentalRating;
+
+    public Integer getParentalRating() {
+        return parentalRating;
+    }
+
+    public void setParentalRating(Integer parentalRating) {
+        this.parentalRating = parentalRating;
+    }
+
     public long getStartTime() {
         return startTime;
     }

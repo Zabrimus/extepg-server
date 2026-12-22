@@ -2681,6 +2681,7 @@ BEGIN
                              'title',       e.title,
                              'short_text',  e.short_text,
                              'description', e.description,
+                             'parental_rating', e.parental_rating,
                              'timezone',    (SELECT tz from vdrs WHERE id = timer.vdr_id))
     INTO result
     FROM timer_epg_merge(timer.channel_id, timer.event_id, timer.start_time, timer.stop_time) e;
@@ -2702,36 +2703,54 @@ CREATE OR REPLACE FUNCTION star_rating_fraction(p_value text) RETURNS numeric AS
       FROM regexp_match(p_value, '^\s*(\d+(?:[.,]\d+)?)\s*(?:/|von|of|out of)\s*(\d+(?:[.,]\d+)?)(?:\s|$)', 'i') m
 $$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
 
--- Programmübersicht (GUI): die zugeordneten Kanäle (channel_mapping), die ein VDR kennt, mit ihren Sendungen aus
--- epg_merge im Zeitfenster [p_from, p_to). Name und Reihenfolge aus der channels.conf; ohne VDR (p_vdr NULL) über alle
--- VDRs, sonst nur dessen Kanäle. Mit p_group nur die Kanäle dieser Gruppe. Kanäle ohne Sendung im Fenster haben eine
--- leere Liste. Sendungen beginnen höchstens einen Tag vor dem Fenster (für den Index auf channel_id, start_time).
--- Je Sendung zusätzlich:
---   timer   'active'/'inactive', wenn ein Timer (des VDR, ohne VDR aller VDRs) sie aufnimmt; Zuordnung wie in der
---           Timerliste über timer_epg_merge. Timer, die gerade gelöscht werden (Status D), zählen nicht.
---   rating  beste Bewertung (star-rating) der XMLTV-Sendungen als Anteil 0..1 (star_rating_fraction)
+-- Programmübersicht: die zugeordneten Kanäle (channel_mapping), die ein VDR kennt. Name und Reihenfolge (nr) aus der
+-- channels.conf; ohne VDR (p_vdr NULL) über alle VDRs, sonst nur dessen Kanäle. Mit p_group nur diese Kanalgruppe.
+CREATE OR REPLACE FUNCTION epg_overview_channels(p_vdr text, p_group text)
+    RETURNS TABLE(channel_id text, name text, nr integer) AS $$
+    SELECT c.channel_id, coalesce(vc.name, c.channel_id), vc.nr
+      FROM (SELECT m.channel_id, max(m.channel_group) AS grp FROM channel_mapping m GROUP BY m.channel_id) c
+      JOIN LATERAL (SELECT max(v.channel_name) AS name, min(v.channel_number) AS nr, max(v.channel_group) AS grp
+                      FROM vdr_channels v
+                     WHERE v.channel_id = c.channel_id
+                       AND (p_vdr IS NULL OR v.vdr = p_vdr)) vc ON vc.nr IS NOT NULL
+     WHERE p_group IS NULL OR coalesce(vc.grp, c.grp) = p_group
+$$ LANGUAGE sql STABLE;
+
+-- Programmübersicht: Sendungen mit Timer (des VDR, ohne VDR aller VDRs) zwischen p_from und p_to (mit Rand für Vor- und
+-- Nachlauf). Zuordnung wie in der Timerliste über timer_epg_merge; Timer, die gerade gelöscht werden (D), zählen nicht.
+-- active: mindestens ein aktiver Timer.
+CREATE OR REPLACE FUNCTION epg_overview_timers(p_vdr text, p_from bigint, p_to bigint)
+    RETURNS TABLE(channel_id text, start_time bigint, active boolean) AS $$
+    SELECT e.channel_id, e.start_time, bool_or((t.flags & 1) <> 0)
+      FROM timers t
+     CROSS JOIN LATERAL timer_epg_merge(t.channel_id, t.event_id, t.start_time, t.stop_time) e
+     WHERE t.start_time < p_to + 43200
+       AND t.stop_time > p_from - 43200
+       AND t.status IS DISTINCT FROM 'D'
+       AND (p_vdr IS NULL OR t.vdr_id = (SELECT v.id FROM vdrs v WHERE v.name = p_vdr))
+     GROUP BY e.channel_id, e.start_time
+$$ LANGUAGE sql STABLE;
+
+-- beste Bewertung (star-rating) der XMLTV-Sendungen einer Sendung in epg_merge als Anteil 0..1 (star_rating_fraction)
+CREATE OR REPLACE FUNCTION epg_event_rating(p_xmltv_event_id integer, p_other_xmltv_event_id integer[]) RETURNS numeric AS $$
+    SELECT max(star_rating_fraction(r.value))
+      FROM xmltv_epg x
+     CROSS JOIN LATERAL unnest(x.star_rating) r
+     WHERE x.id = p_xmltv_event_id
+        OR x.id = ANY (p_other_xmltv_event_id)
+$$ LANGUAGE sql STABLE;
+
+-- Programmübersicht (GUI): Kanäle (epg_overview_channels) mit ihren Sendungen aus epg_merge im Zeitfenster
+-- [p_from, p_to). Kanäle ohne Sendung im Fenster haben eine leere Liste. Sendungen beginnen höchstens einen Tag vor dem
+-- Fenster (für den Index auf channel_id, start_time). Je Sendung zusätzlich:
+--   timer   'active'/'inactive', wenn ein Timer sie aufnimmt (epg_overview_timers)
+--   rating  beste Bewertung als Anteil 0..1 (epg_event_rating)
 CREATE OR REPLACE FUNCTION get_epg_overview(p_vdr text, p_group text, p_from bigint, p_to bigint) RETURNS text AS $$
 DECLARE
     result text;
 BEGIN
-    WITH ch AS (
-        SELECT c.channel_id, coalesce(vc.name, c.channel_id) AS name, vc.nr, coalesce(vc.grp, c.grp) AS grp
-          FROM (SELECT channel_id, max(channel_group) AS grp FROM channel_mapping GROUP BY channel_id) c
-          JOIN LATERAL (SELECT max(v.channel_name) AS name, min(v.channel_number) AS nr, max(v.channel_group) AS grp
-                          FROM vdr_channels v
-                         WHERE v.channel_id = c.channel_id
-                           AND (p_vdr IS NULL OR v.vdr = p_vdr)) vc ON vc.nr IS NOT NULL
-    ),
-    -- Timer im Zeitfenster (mit Rand für Vor- und Nachlauf) und die Sendung, die sie aufnehmen
-    tm AS (
-        SELECT e.channel_id, e.start_time, bool_or((t.flags & 1) <> 0) AS active
-          FROM timers t
-         CROSS JOIN LATERAL timer_epg_merge(t.channel_id, t.event_id, t.start_time, t.stop_time) e
-         WHERE t.start_time < p_to + 43200
-           AND t.stop_time > p_from - 43200
-           AND t.status IS DISTINCT FROM 'D'
-           AND (p_vdr IS NULL OR t.vdr_id = (SELECT id FROM vdrs WHERE name = p_vdr))
-         GROUP BY e.channel_id, e.start_time
+    WITH tm AS (
+        SELECT * FROM epg_overview_timers(p_vdr, p_from, p_to)
     )
     SELECT json_agg(json_build_object(
                'channel_id', ch.channel_id,
@@ -2744,13 +2763,10 @@ BEGIN
                                               'category', e.category,
                                               'season', e.season,
                                               'episode', e.episode,
+                                              'parental_rating', e.parental_rating,
                                               'timer', CASE WHEN tm.active THEN 'active'
                                                             WHEN tm.active IS NOT NULL THEN 'inactive' END,
-                                              'rating', (SELECT max(star_rating_fraction(r.value))
-                                                           FROM xmltv_epg x
-                                                          CROSS JOIN LATERAL unnest(x.star_rating) r
-                                                          WHERE x.id = e.xmltv_event_id
-                                                             OR x.id = ANY (e.other_xmltv_event_id)))
+                                              'rating', epg_event_rating(e.xmltv_event_id, e.other_xmltv_event_id))
                                           ORDER BY e.start_time)
                                      FROM epg_merge e
                                      LEFT JOIN tm ON tm.channel_id = e.channel_id AND tm.start_time = e.start_time
@@ -2760,8 +2776,99 @@ BEGIN
                                       AND e.stop_time > p_from), '[]'::json))
                ORDER BY ch.nr, upper(ch.name), ch.channel_id)
       INTO result
-      FROM ch
-     WHERE p_group IS NULL OR ch.grp = p_group;
+      FROM epg_overview_channels(p_vdr, p_group) ch;
+
+    RETURN result;
+END;
+$$ LANGUAGE plpgsql STABLE;
+
+-- Programmübersicht (GUI): Treffer der Filter über den ganzen EPG-Zeitraum, für die Trefferleiste und die Sprünge
+-- zum vorigen/nächsten Treffer. Filter wie in der Ansicht: Genre (eine der Kategorien), mindestens p_min_stars von 5
+-- Sternen (0 = egal), nur Sendungen mit Timer, FSK ab p_min_fsk (NULL/0 = egal; Sendungen ohne FSK-Angabe passen
+-- dann nicht, wie beim Suchtimer). Kanäle wie get_epg_overview (VDR, Gruppe).
+--   p_mode 'list'  Sendungen, die nach p_from enden (laufende und spätere), aufsteigend; total = ihre Anzahl
+--          'next'  Sendungen, die ab p_from beginnen, aufsteigend
+--          'prev'  Sendungen, die vor p_from beginnen, absteigend
+-- Ergebnis {"total": n, "hits": [...]} mit höchstens p_limit Treffern; total nur bei 'list'.
+-- Die Bewertung wird für den Filter über xmltv_epg ermittelt (Hash-Join statt einer Abfrage je Sendung).
+CREATE OR REPLACE FUNCTION get_epg_overview_hits(p_vdr text, p_group text, p_categories text[], p_min_stars integer,
+                                                 p_timer_only boolean, p_min_fsk integer, p_from bigint,
+                                                 p_mode text, p_limit integer)
+    RETURNS text AS $$
+DECLARE
+    result text;
+    v_lo   bigint := CASE WHEN p_mode = 'prev' THEN p_from - 30 * 86400 ELSE p_from - 86400 END;
+    v_hi   bigint := CASE WHEN p_mode = 'prev' THEN p_from ELSE p_from + 60 * 86400 END;
+BEGIN
+    WITH ch AS MATERIALIZED (
+        SELECT * FROM epg_overview_channels(p_vdr, p_group)
+    ),
+    tm AS MATERIALIZED (
+        SELECT * FROM epg_overview_timers(p_vdr, v_lo, v_hi)
+    ),
+    -- Kandidaten nach Zeit, Genre und Timer; schmal, die Details holt erst page
+    ev AS MATERIALIZED (
+        SELECT e.channel_id, e.start_time, ch.nr, e.xmltv_event_id, e.other_xmltv_event_id, tm.active
+          FROM epg_merge e
+          JOIN ch ON ch.channel_id = e.channel_id
+          LEFT JOIN tm ON tm.channel_id = e.channel_id AND tm.start_time = e.start_time
+         WHERE CASE p_mode WHEN 'prev' THEN e.start_time < p_from AND e.start_time >= v_lo
+                           WHEN 'next' THEN e.start_time >= p_from
+                           ELSE e.stop_time > p_from END
+           AND (NOT p_timer_only OR tm.active IS NOT NULL)
+           AND (coalesce(cardinality(p_categories), 0) = 0 OR e.category && p_categories)
+           AND (coalesce(p_min_fsk, 0) <= 0 OR e.parental_rating >= p_min_fsk)
+    ),
+    -- nur mit Bewertungsfilter: XMLTV-Sendungen mit ausreichender Bewertung, dann die Sendungen, die eine davon haben.
+    -- Bedingung im WHERE (nicht per max() im HAVING), damit star_rating_fraction je Bewertungstext nur einmal läuft.
+    rated_x AS MATERIALIZED (
+        SELECT DISTINCT x.id
+          FROM xmltv_epg x
+         CROSS JOIN LATERAL unnest(x.star_rating) r
+         WHERE p_min_stars > 0
+           AND x.star_rating IS NOT NULL
+           AND coalesce(x.stop_time, x.start_time) > v_lo
+           AND star_rating_fraction(r.value) * 5 >= p_min_stars - 0.001
+    ),
+    rated AS MATERIALIZED (
+        SELECT DISTINCT ev.channel_id, ev.start_time
+          FROM ev
+         CROSS JOIN LATERAL unnest(array_prepend(ev.xmltv_event_id, ev.other_xmltv_event_id)) u(xid)
+         WHERE p_min_stars > 0
+           AND u.xid IN (SELECT rx.id FROM rated_x rx)
+    ),
+    hits AS MATERIALIZED (
+        SELECT ev.*
+          FROM ev
+         WHERE coalesce(p_min_stars, 0) <= 0
+            OR (ev.channel_id, ev.start_time) IN (SELECT r.channel_id, r.start_time FROM rated r)
+    ),
+    page AS (
+        SELECT h.channel_id, h.start_time, h.nr, h.active, ch.name, e.stop_time, e.title, e.short_text,
+               e.parental_rating, e.xmltv_event_id, e.other_xmltv_event_id
+          FROM (SELECT * FROM hits h
+                 ORDER BY CASE WHEN p_mode = 'prev' THEN -h.start_time ELSE h.start_time END, h.nr, h.channel_id
+                 LIMIT p_limit) h
+          JOIN ch ON ch.channel_id = h.channel_id
+          JOIN epg_merge e ON e.channel_id = h.channel_id AND e.start_time = h.start_time
+    )
+    SELECT json_build_object(
+               'total', CASE WHEN p_mode = 'list' THEN (SELECT count(*) FROM hits) END,
+               'hits', coalesce((SELECT json_agg(json_build_object(
+                                            'channel_id', p.channel_id,
+                                            'channel_name', p.name,
+                                            'start_time', p.start_time,
+                                            'stop_time', p.stop_time,
+                                            'title', p.title,
+                                            'short_text', p.short_text,
+                                            'parental_rating', p.parental_rating,
+                                            'timer', CASE WHEN p.active THEN 'active'
+                                                          WHEN p.active IS NOT NULL THEN 'inactive' END,
+                                            'rating', epg_event_rating(p.xmltv_event_id, p.other_xmltv_event_id))
+                                        ORDER BY CASE WHEN p_mode = 'prev' THEN -p.start_time ELSE p.start_time END,
+                                                 p.nr, p.channel_id)
+                                   FROM page p), '[]'::json))
+      INTO result;
 
     RETURN result;
 END;
@@ -2774,6 +2881,7 @@ CREATE OR REPLACE FUNCTION get_epg_overview_entry(p_channel_id text, p_start_tim
                              'title',       e.title,
                              'short_text',  e.short_text,
                              'description', e.description,
+                             'parental_rating', e.parental_rating,
                              'timezone',    (SELECT tz FROM vdrs WHERE name = p_vdr))
       FROM epg_merge e
      WHERE e.channel_id = p_channel_id

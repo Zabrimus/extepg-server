@@ -9,6 +9,8 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         EpgModel.class,
         EpgGridModel.Channel.class,
         EpgGridModel.Event.class,
+        EpgGridModel.Hit.class,
+        EpgGridModel.HitResult.class,
         JsonChannels.class,
         SearchTimerModel.class,
         TimerDuplicateDoneModel.class,

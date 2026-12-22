@@ -230,8 +230,109 @@ a.timer-searchtimer vaadin-icon {
 }
 
 /* Programmübersicht (EpgOverviewView): je Kanal eine Zeile, Sendungen als Kästchen, Breite = Dauer */
+/* Programmübersicht: Trefferleiste (nur mit Filter) über dem scrollbaren Raster */
+.epgv-view {
+    display: flex;
+    flex-direction: column;
+}
+
 .epgv-scroller {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: auto;
+}
+
+.epgv-hits {
+    flex: 0 0 auto;
+    border-bottom: 1px solid var(--vaadin-border-color);
+    background: color-mix(in srgb, var(--aura-accent-text-color) 6%, var(--vaadin-background-color));
+}
+
+.epgv-hitlist {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6em;
+    padding: 0.35em var(--vaadin-padding-s);
+    font-size: var(--aura-font-size-s);
+}
+
+.epgv-hits-head {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2em;
+    white-space: nowrap;
+    line-height: 1.9em;
+}
+
+.epgv-hits-count {
+    font-weight: 600;
+}
+
+.epgv-hits-toggle {
+    cursor: pointer;
+    color: var(--aura-accent-text-color);
+    line-height: 1.2;
+}
+
+.epgv-hits-toggle:hover {
+    text-decoration: underline;
+}
+
+.epgv-hits-collapse,
+.epgv-hits-open .epgv-hits-expand {
+    display: none;
+}
+
+.epgv-hits-open .epgv-hits-collapse {
+    display: inline;
+}
+
+/* Treffer brechen um; eingeklappt zwei Zeilen, mit dem Mausrad scrollbar, aufgeklappt bis 40 % der Höhe */
+.epgv-hits-chips {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3em 0.4em;
+    max-height: 4em;
+    overflow-y: auto;
+    white-space: nowrap;
+}
+
+.epgv-hits-open .epgv-hits-chips {
+    max-height: 40vh;
+}
+
+.epgv-hits-more {
+    color: var(--vaadin-text-color-secondary);
+}
+
+.epgv-chip {
+    flex: 0 1 auto;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    padding: 0.15em 0.55em;
+    border-radius: var(--vaadin-radius-m);
+    border: 1px solid color-mix(in srgb, var(--aura-accent-text-color) 50%, transparent);
+    background: var(--vaadin-background-color);
+}
+
+.epgv-chip:hover {
+    border-color: var(--aura-accent-text-color);
+}
+
+/* Treffer, der im Zeitfenster zu sehen ist */
+.epgv-chip-in {
+    background: color-mix(in srgb, var(--aura-accent-text-color) 18%, var(--vaadin-background-color));
+}
+
+.epgv-chip-ch {
+    color: var(--vaadin-text-color-secondary);
 }
 
 .epgv {
@@ -357,9 +458,30 @@ a.timer-searchtimer vaadin-icon {
     opacity: 0.6;
 }
 
-/* passt nicht zum gewählten Genre */
+/* passt nicht zum Filter */
 .epgv-dim {
-    opacity: 0.3;
+    opacity: 0.25;
+}
+
+/* passt zum Filter: kräftig hervorgehoben */
+.epgv-filtered .epgv-hit {
+    border: 2px solid var(--aura-accent-text-color);
+    background: color-mix(in srgb, var(--aura-accent-text-color) 22%, var(--vaadin-background-color));
+    box-shadow: 0 1px 4px color-mix(in srgb, var(--aura-accent-text-color) 35%, transparent);
+    z-index: 1;
+}
+
+/* nach einem Sprung zum Treffer */
+.epgv-flash {
+    outline: 2px dashed var(--aura-accent-text-color);
+    outline-offset: 1px;
+    animation: epgv-flash 0.7s ease-in-out 4;
+}
+
+@keyframes epgv-flash {
+    50% {
+        box-shadow: 0 0 0 5px color-mix(in srgb, var(--aura-accent-text-color) 55%, transparent);
+    }
 }
 
 .epgv-now {
