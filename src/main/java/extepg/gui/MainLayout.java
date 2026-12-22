@@ -108,6 +108,7 @@ public class MainLayout extends AppLayout {
     private SideNav getSideNav() {
         SideNav sideNav = new SideNav();
         sideNav.addItem(
+                new SideNavItem(I18n.t("nav.epg"), EpgOverviewView.class, VaadinIcon.TABLE.create()),
                 new SideNavItem(I18n.t("nav.timer"), TimerGridView.class, VaadinIcon.DASHBOARD.create()),
                 new SideNavItem(I18n.t("nav.searchtimer"), SearchTimerGridView.class, VaadinIcon.SEARCH.create()),
                 new SideNavItem(I18n.t("nav.channelmapping"), ChannelMappingGridView.class, VaadinIcon.LIST.create()),

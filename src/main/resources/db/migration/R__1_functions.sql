@@ -2689,6 +2689,86 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Programmübersicht (GUI): die zugeordneten Kanäle (channel_mapping), die ein VDR kennt, mit ihren Sendungen aus
+-- epg_merge im Zeitfenster [p_from, p_to). Name und Reihenfolge aus der channels.conf; ohne VDR (p_vdr NULL) über alle
+-- VDRs, sonst nur dessen Kanäle. Mit p_group nur die Kanäle dieser Gruppe. Kanäle ohne Sendung im Fenster haben eine
+-- leere Liste. Sendungen beginnen höchstens einen Tag vor dem Fenster (für den Index auf channel_id, start_time).
+-- Je Sendung zusätzlich:
+--   timer   'active'/'inactive', wenn ein Timer (des VDR, ohne VDR aller VDRs) sie aufnimmt; Zuordnung wie in der
+--           Timerliste über timer_epg_merge. Timer, die gerade gelöscht werden (Status D), zählen nicht.
+--   rating  beste Bewertung (star-rating) der XMLTV-Sendungen als Anteil 0..1; nur Werte der Form "3/5" oder "7.5/10"
+CREATE OR REPLACE FUNCTION get_epg_overview(p_vdr text, p_group text, p_from bigint, p_to bigint) RETURNS text AS $$
+DECLARE
+    result text;
+BEGIN
+    WITH ch AS (
+        SELECT c.channel_id, coalesce(vc.name, c.channel_id) AS name, vc.nr, coalesce(vc.grp, c.grp) AS grp
+          FROM (SELECT channel_id, max(channel_group) AS grp FROM channel_mapping GROUP BY channel_id) c
+          JOIN LATERAL (SELECT max(v.channel_name) AS name, min(v.channel_number) AS nr, max(v.channel_group) AS grp
+                          FROM vdr_channels v
+                         WHERE v.channel_id = c.channel_id
+                           AND (p_vdr IS NULL OR v.vdr = p_vdr)) vc ON vc.nr IS NOT NULL
+    ),
+    -- Timer im Zeitfenster (mit Rand für Vor- und Nachlauf) und die Sendung, die sie aufnehmen
+    tm AS (
+        SELECT e.channel_id, e.start_time, bool_or((t.flags & 1) <> 0) AS active
+          FROM timers t
+         CROSS JOIN LATERAL timer_epg_merge(t.channel_id, t.event_id, t.start_time, t.stop_time) e
+         WHERE t.start_time < p_to + 43200
+           AND t.stop_time > p_from - 43200
+           AND t.status IS DISTINCT FROM 'D'
+           AND (p_vdr IS NULL OR t.vdr_id = (SELECT id FROM vdrs WHERE name = p_vdr))
+         GROUP BY e.channel_id, e.start_time
+    )
+    SELECT json_agg(json_build_object(
+               'channel_id', ch.channel_id,
+               'name', ch.name,
+               'events', coalesce((SELECT json_agg(json_build_object(
+                                              'start_time', e.start_time,
+                                              'stop_time', e.stop_time,
+                                              'title', e.title,
+                                              'short_text', e.short_text,
+                                              'category', e.category,
+                                              'season', e.season,
+                                              'episode', e.episode,
+                                              'timer', CASE WHEN tm.active THEN 'active'
+                                                            WHEN tm.active IS NOT NULL THEN 'inactive' END,
+                                              'rating', (SELECT max(m[1]::numeric / nullif(m[2]::numeric, 0))
+                                                           FROM xmltv_epg x
+                                                          CROSS JOIN LATERAL unnest(x.star_rating) r
+                                                          CROSS JOIN LATERAL regexp_match(r.value,
+                                                                '^\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*$') m
+                                                          WHERE x.id = e.xmltv_event_id
+                                                             OR x.id = ANY (e.other_xmltv_event_id)))
+                                          ORDER BY e.start_time)
+                                     FROM epg_merge e
+                                     LEFT JOIN tm ON tm.channel_id = e.channel_id AND tm.start_time = e.start_time
+                                    WHERE e.channel_id = ch.channel_id
+                                      AND e.start_time < p_to
+                                      AND e.start_time > p_from - 86400
+                                      AND e.stop_time > p_from), '[]'::json))
+               ORDER BY ch.nr, upper(ch.name), ch.channel_id)
+      INTO result
+      FROM ch
+     WHERE p_group IS NULL OR ch.grp = p_group;
+
+    RETURN result;
+END;
+$$ LANGUAGE plpgsql STABLE;
+
+-- eine Sendung aus epg_merge für den Dialog der Programmübersicht, Zeitzone des VDR (ohne VDR: NULL = Serverzeitzone)
+CREATE OR REPLACE FUNCTION get_epg_overview_entry(p_channel_id text, p_start_time bigint, p_vdr text) RETURNS text AS $$
+    SELECT json_build_object('start_time',  e.start_time,
+                             'stop_time',   e.stop_time,
+                             'title',       e.title,
+                             'short_text',  e.short_text,
+                             'description', e.description,
+                             'timezone',    (SELECT tz FROM vdrs WHERE name = p_vdr))
+      FROM epg_merge e
+     WHERE e.channel_id = p_channel_id
+       AND e.start_time = p_start_time
+$$ LANGUAGE sql STABLE;
+
 CREATE OR REPLACE FUNCTION local_midnight(t bigint, tz text) RETURNS bigint AS $$
     SELECT extract(epoch from (date_trunc('day', to_timestamp(t) at time zone tz) at time zone tz))::bigint;
 $$ LANGUAGE sql IMMUTABLE;

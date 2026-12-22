@@ -7,6 +7,8 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         ChannelMappingRecord.class,
         DryRunSearchTimerModel.class,
         EpgModel.class,
+        EpgGridModel.Channel.class,
+        EpgGridModel.Event.class,
         JsonChannels.class,
         SearchTimerModel.class,
         TimerDuplicateDoneModel.class,

@@ -154,6 +154,49 @@ public class GuiDao {
         return unmodifiable;
     }
 
+    /**
+     * Programmübersicht: Kanäle mit ihren Sendungen im Zeitfenster [from, to) (siehe get_epg_overview).
+     */
+    public List<EpgGridModel.Channel> getEpgOverview(String vdr, String group, long from, long to) {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("select get_epg_overview(?, ?, ?, ?)")) {
+
+            ps.setString(1, vdr);
+            ps.setString(2, group);
+            ps.setLong(3, from);
+            ps.setLong(4, to);
+
+            try (ResultSet result = ps.executeQuery()) {
+                String json = result.next() ? result.getString(1) : null;
+                return json == null ? new ArrayList<>() : Mapper.toEpgGridChannelList(json);
+            }
+        } catch (SQLException | RuntimeException e) {
+            Log.error("Error reading epg overview", e);
+            throw new LocalizedException("error.data.read", e, e.getMessage());
+        }
+    }
+
+    /**
+     * Eine Sendung der Programmübersicht für den Dialog mit der Beschreibung; null, wenn es sie nicht mehr gibt.
+     */
+    public EpgModel getEpgOverviewEntry(String channelId, long startTime, String vdr) {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("select get_epg_overview_entry(?, ?, ?)")) {
+
+            ps.setString(1, channelId);
+            ps.setLong(2, startTime);
+            ps.setString(3, vdr);
+
+            try (ResultSet result = ps.executeQuery()) {
+                String json = result.next() ? result.getString(1) : null;
+                return json == null ? null : Mapper.toEpgModel(json);
+            }
+        } catch (SQLException | RuntimeException e) {
+            Log.error("Error reading epg entry", e);
+            throw new LocalizedException("error.epgdata.read", e, e.getMessage());
+        }
+    }
+
     public void invalidateLookups() {
         cacheGeneration.incrementAndGet();
         lookupCache.clear();
