@@ -103,7 +103,7 @@ Ein rotes Warndreieck vor dem Titel zeigt, dass Timer und Sendung nicht zusammen
 im Timer, oder ihr Titel ist nicht der, für den der Timer angelegt wurde (bei Timern ohne Suchtimer: steht nicht im
 Dateinamen). Das passiert, wenn eine Sendung weit verschoben wird: Der VDR ordnet dem Timer dann die Sendung zu, die
 seine Zeit überdeckt, und die Liste zeigt diese. Der Tooltip nennt den Grund. Solche Timer sollten von Hand geprüft
-werden.
+werden; mit *Sendung verschoben* in der Kopfleiste zeigt die Liste nur diese Timer.
 
 Timer eines Suchtimers führt ExtEPG selbst nach, auch bei weit verschobenen Sendungen: maßgeblich ist der Titel der
 Sendung, für die der Suchtimer den Timer angelegt hat. Gehört die Event-ID inzwischen zu einer anderen Sendung, wird

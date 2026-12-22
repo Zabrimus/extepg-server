@@ -54,6 +54,7 @@ public class TimerGridView extends Div {
 
     private boolean onlyDuplicates;
     private boolean onlyInactive;
+    private boolean onlyEpgWarning;
     private boolean onlyMismatch;
     private Set<Integer> mismatchIds = Set.of();
     private List<String> searchWords = List.of();
@@ -393,6 +394,14 @@ public class TimerGridView extends Div {
             mismatchOnly.addValueChangeListener(e -> setOnlyMismatch(e.getValue()));
             mainLayout.addToSecondRow(mismatchOnly);
 
+            Checkbox epgWarningOnly = new Checkbox(I18n.t("timer.epgwarningonly"), onlyEpgWarning);
+            epgWarningOnly.setTooltipText(I18n.t("timer.epgwarningonly.tip"));
+            epgWarningOnly.addValueChangeListener(e -> {
+                onlyEpgWarning = e.getValue();
+                applyFilter();
+            });
+            mainLayout.addToSecondRow(epgWarningOnly);
+
         }
 
         UI ui = UI.getCurrent();
@@ -506,7 +515,7 @@ public class TimerGridView extends Div {
     // ausgeblendete Timer nicht ausgewählt lassen, sonst würden "löschen" usw. auch sie treffen
     private void applyFilter() {
         grid.deselectAll();
-        if (!onlyDuplicates && !onlyInactive && !onlyMismatch && vdrFilter == null && searchTimerFilter == null && searchWords.isEmpty()) {
+        if (!onlyDuplicates && !onlyInactive && !onlyMismatch && !onlyEpgWarning && vdrFilter == null && searchTimerFilter == null && searchWords.isEmpty()) {
             dataProvider.clearFilters();
         } else {
             dataProvider.setFilter(this::matchesFilter);
@@ -519,6 +528,10 @@ public class TimerGridView extends Div {
         }
 
         if (onlyDuplicates && t.getDuplicateSearchtimer() == null) {
+            return false;
+        }
+
+        if (onlyEpgWarning && (t.getEpgWarning() == null || t.getEpgWarning().isEmpty())) {
             return false;
         }
 
