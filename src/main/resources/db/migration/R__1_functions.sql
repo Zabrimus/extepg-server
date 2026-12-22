@@ -1352,18 +1352,29 @@ $$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
 --   shorttext     Kurztext aus eplists übernehmen; auch wenn der EPG-Kurztext nur dessen Anfang vor einem Komma ist.
 --   other         Dieselbe Sendung in weiteren XMLTV-Quellen (merge > 1) suchen, für die Beschreibung.
 --   final         Festlegen, ob die Sendung ergänzt wird (enhance): es gibt XMLTV-Daten oder eine Folge aus eplists.
---   src           Fertige Zeile je Sendung; bei ergänzten Sendungen baut merge_description die Beschreibung.
+--   src           Fertige Zeile je Sendung; bei ergänzten Sendungen baut merge_description die Beschreibung, wenn
+--                 sich ihre Eingaben seit dem letzten Lauf geändert haben (description_hash), sonst bleibt sie.
 --   del, upd,     epg_merge auf den Stand von src bringen: weggefallene Startzeiten löschen, geänderte Zeilen
 --   INSERT        ändern, neue einfügen. Unveränderte Zeilen werden nicht angefasst.
 CREATE OR REPLACE procedure merge(p_channel_id text) AS $$
 DECLARE
     v_channel_group text;
     v_has_vdr       boolean;
+    v_desc_version  text;
 BEGIN
     SELECT max(cm.channel_group), bool_or(cm.source = 'vdr')
       INTO v_channel_group, v_has_vdr
       FROM channel_mapping cm
      WHERE cm.channel_id = p_channel_id;
+
+    -- Fassung der Funktionen, die Beschreibungen bauen (auch eigene description_change): Ändert sich eine, ändern sich
+    -- alle Prüfsummen in description_hash und jede Beschreibung wird neu gebaut (siehe src)
+    SELECT md5(string_agg(p.proname || ':' || p.prosrc, '|' ORDER BY p.proname, p.oid))
+      INTO v_desc_version
+      FROM pg_proc p
+     WHERE p.pronamespace = (SELECT pronamespace FROM pg_proc WHERE oid = 'merge_description(epg_merge)'::regprocedure)
+       AND p.proname IN ('description_change', 'merge_description', 'epg_merge_entry', 'epg_merge_xmltv_details',
+                         'epg_merge_xmltv_details_by_ids', 'epg_merge_xmltv_descriptions');
 
     -- Zeilen neu berechnen und nur Unterschiede schreiben: Zeilen, deren Startzeit wegfällt, löschen, geänderte
     -- Zeilen ändern, neue einfügen. Alle Teile sehen den Stand vor der Anweisung.
@@ -1618,18 +1629,35 @@ BEGIN
     --
     -- src: die fertige Zeile je Sendung, so wie sie in epg_merge stehen soll. Die Beschreibung ergänzter Sendungen baut
     -- merge_description (ruft description_change auf, die der Benutzer anpassen kann); Altersfreigabe bevorzugt vom VDR.
+    -- Das ist der teuerste Teil von merge, und meist ändert sich nur eine Sendung eines Kanals. Deshalb steht in
+    -- description_hash eine Prüfsumme dessen, woraus die Beschreibung gebaut wird: die Zeile selbst, die XMLTV-Sendungen
+    -- mit ihrer Quelle, der eplists-Eintrag und die Fassung der Funktionen (v_desc_version).
+    -- Ist sie gleich, wird die vorhandene Beschreibung übernommen. Liest eine eigene description_change weitere Daten,
+    -- fällt deren Änderung hier nicht auf; neu bauen lässt sich alles mit UPDATE epg_merge SET description_hash = NULL
+    -- und einem neuen Merge (epg_merge_mark_all).
     src AS (
         SELECT f.vdr_event_id, f.channel_id, f.channel_group, f.start_time, f.stop_time, f.xmltv_event_id,
                f.other_xmltv_event_id, f.title, f.short_text,
-               CASE WHEN f.enhance
-                    THEN merge_description(jsonb_populate_record(NULL::epg_merge,
+               CASE WHEN NOT f.enhance THEN f.description
+                    WHEN t.description_hash = h.hash THEN t.description
+                    ELSE merge_description(jsonb_populate_record(NULL::epg_merge,
                                                                   to_jsonb(f) || jsonb_build_object('enhanced', false)))
-                    ELSE f.description
                    END AS description,
                f.aux, f.season, f.episode, f.eplist_id,
                coalesce(f.parental_rating, f.xmltv_rating) AS parental_rating,
-               f.category, f.status, f.difference, f.enhance AS enhanced
+               f.category, f.status, f.difference, f.enhance AS enhanced, h.hash AS description_hash
           FROM final f
+          LEFT JOIN epg_merge t ON t.channel_id = p_channel_id AND t.start_time = f.start_time
+          -- Zeilen als Text (f::text, x::text): deutlich billiger als jsonb, nur Gleichheit zählt
+          CROSS JOIN LATERAL (SELECT CASE WHEN f.enhance THEN md5(
+                                         v_desc_version || f::text
+                                         || coalesce((SELECT string_agg(x::text || c.source, '|' ORDER BY x.id)
+                                                        FROM xmltv_epg x
+                                                        LEFT JOIN xmltv_channel c ON c.id = x.xmltv_channel_id
+                                                       WHERE x.id = f.xmltv_event_id
+                                                          OR x.id = ANY (f.other_xmltv_event_id)), '')
+                                         || coalesce((SELECT e::text FROM eplists e WHERE e.id = f.eplist_id), ''))
+                                     END AS hash) h
     ),
     --
     -- del, upd, INSERT: epg_merge mit src abgleichen. Schlüssel ist die Startzeit je Kanal.
@@ -1659,21 +1687,26 @@ BEGIN
                category = s.category,
                status = s.status,
                difference = s.difference,
-               enhanced = s.enhanced
+               enhanced = s.enhanced,
+               description_hash = s.description_hash
           FROM src s
          WHERE t.channel_id = p_channel_id
            AND t.start_time = s.start_time
            AND (t.vdr_event_id, t.channel_group, t.stop_time, t.xmltv_event_id, t.other_xmltv_event_id, t.title, t.short_text,
-                t.description, t.aux, t.season, t.episode, t.eplist_id, t.parental_rating, t.category, t.status, t.difference, t.enhanced)
+                t.description, t.aux, t.season, t.episode, t.eplist_id, t.parental_rating, t.category, t.status, t.difference, t.enhanced,
+                t.description_hash)
                IS DISTINCT FROM
                (s.vdr_event_id, s.channel_group, s.stop_time, s.xmltv_event_id, s.other_xmltv_event_id, s.title, s.short_text,
-                s.description, s.aux, s.season, s.episode, s.eplist_id, s.parental_rating, s.category, s.status, s.difference, s.enhanced)
+                s.description, s.aux, s.season, s.episode, s.eplist_id, s.parental_rating, s.category, s.status, s.difference, s.enhanced,
+                s.description_hash)
     )
     -- INSERT: neue Startzeiten einfügen.
     INSERT INTO epg_merge(vdr_event_id, channel_id, channel_group, start_time, stop_time, xmltv_event_id, other_xmltv_event_id,
-                          title, short_text, description, aux, season, episode, eplist_id, parental_rating, category, status, difference, enhanced)
+                          title, short_text, description, aux, season, episode, eplist_id, parental_rating, category, status, difference, enhanced,
+                          description_hash)
     SELECT s.vdr_event_id, s.channel_id, s.channel_group, s.start_time, s.stop_time, s.xmltv_event_id, s.other_xmltv_event_id,
-           s.title, s.short_text, s.description, s.aux, s.season, s.episode, s.eplist_id, s.parental_rating, s.category, s.status, s.difference, s.enhanced
+           s.title, s.short_text, s.description, s.aux, s.season, s.episode, s.eplist_id, s.parental_rating, s.category, s.status, s.difference, s.enhanced,
+           s.description_hash
       FROM src s
      WHERE NOT EXISTS (SELECT 1 FROM epg_merge t WHERE t.channel_id = p_channel_id AND t.start_time = s.start_time)
     ON CONFLICT ON CONSTRAINT c_epg_merge DO NOTHING;

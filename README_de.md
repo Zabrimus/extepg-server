@@ -155,6 +155,12 @@ Vorlagen mit der Standardfunktion liegen in `configuration/change_description.sq
 `configuration/autotimer_filename.sql.template`. Die Datei muss die Funktion mit `CREATE OR REPLACE FUNCTION` und
 unveränderter Signatur anlegen. Ist sie fehlerhaft, bricht der Server den Start mit einer Fehlermeldung ab.
 
+Eine Beschreibung wird nur neu gebaut, wenn sich die Sendung, ihre XMLTV-Sendungen, ihr Eintrag in den
+Episodenlisten oder die Funktion selbst geändert hat; sonst bleibt die vorhandene stehen. Liest eine eigene
+`description_change` weitere Tabellen oder baut sie zeitabhängige Angaben ein, werden deren Änderungen deshalb nicht
+sofort übernommen. Neu bauen lässt sich alles mit
+`UPDATE epg_merge SET description_hash = NULL; CALL epg_merge_mark_all();`.
+
 ## Interne Grabber
 Es existieren 2 interne Grabber, die explizit eingeschaltet werden müssen, da es rechtliche Bedenken gibt.
 Siehe dazu `/etc/extepg/extepg.properties` oder die Seite *Datenquellen* der Web-Oberfläche, auf der die Grabber

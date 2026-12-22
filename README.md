@@ -155,6 +155,11 @@ Templates containing the default function are in `configuration/change_descripti
 `configuration/autotimer_filename.sql.template`. The file must create the function with `CREATE OR REPLACE FUNCTION`
 and an unchanged signature. If it is faulty, the server aborts the start with an error message.
 
+A description is only rebuilt when the programme, its XMLTV programmes, its episode list entry or the function itself
+has changed; otherwise the existing one is kept. If a custom `description_change` reads other tables or adds
+time-dependent details, changes to those are therefore not picked up right away. Everything can be rebuilt with
+`UPDATE epg_merge SET description_hash = NULL; CALL epg_merge_mark_all();`.
+
 ## Internal grabbers
 There are 2 internal grabbers which must be explicitly enabled, due to legal concerns.
 See `/etc/extepg/extepg.properties` or the *Data sources* page of the web interface, where the grabbers can also be
