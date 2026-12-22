@@ -1361,11 +1361,20 @@ DECLARE
     v_channel_group text;
     v_has_vdr       boolean;
     v_desc_version  text;
+    v_max_duration  bigint;
 BEGIN
     SELECT max(cm.channel_group), bool_or(cm.source = 'vdr')
       INTO v_channel_group, v_has_vdr
       FROM channel_mapping cm
      WHERE cm.channel_id = p_channel_id;
+
+    -- längste VDR-Sendung des Kanals: Wer zu einem Zeitpunkt läuft, hat frühestens so lange davor begonnen. Damit suchen
+    -- die Abfragen in base über den Index (channel_id, start_time) nur ein kurzes Stück des Kanals ab, statt über
+    -- den Index auf stop_time die künftigen Sendungen aller Kanäle.
+    SELECT coalesce(max(v.stop_time - v.start_time), 0)
+      INTO v_max_duration
+      FROM vdr_epg v
+     WHERE v.channel_id = p_channel_id;
 
     -- Fassung der Funktionen, die Beschreibungen bauen (auch eigene description_change): Ändert sich eine, ändern sich
     -- alle Prüfsummen in description_hash und jede Beschreibung wird neu gebaut (siehe src)
@@ -1448,8 +1457,12 @@ BEGIN
                       FROM (SELECT greatest(xe.start_time,
                                             coalesce((SELECT max(v.stop_time) FROM vdr_epg v
                                                        WHERE v.channel_id = cm.channel_id
+                                                         AND v.start_time >= xe.start_time - v_max_duration
                                                          AND v.start_time <= xe.start_time
                                                          AND v.stop_time > xe.start_time), xe.start_time)) AS start_time) g
+                    -- OFFSET 0: einmal je Sendung berechnen; sonst setzt der Planer die Teilabfragen in jede Verwendung
+                    -- von cl.start_time/cl.stop_time ein und führt sie mehrfach aus
+                    OFFSET 0
                 ) cl ON ve.event_id IS NULL AND xe.id IS NOT NULL AND v_has_vdr AND xe.stop_time > xe.start_time
          WHERE cm.channel_id = p_channel_id
            AND coalesce(ve.start_time, xe.start_time) is not null
@@ -1467,6 +1480,7 @@ BEGIN
                     AND (SELECT coalesce(sum(least(v2.stop_time, xe.stop_time) - greatest(v2.start_time, xe.start_time)), 0)
                            FROM vdr_epg v2
                           WHERE v2.channel_id = cm.channel_id
+                            AND v2.start_time >= xe.start_time - v_max_duration
                             AND v2.start_time < xe.stop_time
                             AND v2.stop_time > xe.start_time) * 2 > xe.stop_time - xe.start_time)
          -- je Startzeit: zuerst die Zuordnung über den Titel, dann die kleinste Zeitabweichung
@@ -1478,16 +1492,22 @@ BEGIN
     -- tsplit sucht die Aufteilung, base_t ist base mit getrenntem Titel und Kurztext. Ist der ganze Titel
     -- keine Serie in eplists, aber der Teil vor einem " - " eine Serie und der Teil danach eine ihrer Folgen (wie im
     -- EPG oder ohne Anführungszeichen), werden Titel und Kurztext getrennt. Der Kurztext des EPG entfällt dann, wie bei
-    -- angehängten Angaben im Kurztext. Bei mehreren " - " gewinnt die längste Serie. Über den Index i_eplists_title_norm.
+    -- angehängten Angaben im Kurztext. Bei mehreren " - " gewinnt die längste Serie. Über den Index i_eplists_title_norm;
+    -- LATERAL mit LIMIT, damit je Aufteilung gezielt im Index gesucht wird (als Join las der Planer den ganzen Index).
     tsplit AS MATERIALIZED (
         SELECT DISTINCT ON (b.start_time) b.start_time, c.series, e.short_text
           FROM base b
          CROSS JOIN LATERAL title_series(b.title) c
-          JOIN eplists e ON e.title = c.series AND eplist_norm(e.short_text) = eplist_norm(c.episode)
+         CROSS JOIN LATERAL (
+                    SELECT e.short_text FROM eplists e
+                     WHERE e.title = c.series
+                       AND eplist_norm(e.short_text) = eplist_norm(c.episode)
+                       AND e.short_text <> ''
+                     ORDER BY e.id
+                     LIMIT 1) e
          WHERE b.title ~ ' [-–] '
            AND NOT EXISTS (SELECT 1 FROM eplists x WHERE x.title = b.title)
-           AND e.short_text <> ''
-         ORDER BY b.start_time, c.n DESC, e.id
+         ORDER BY b.start_time, c.n DESC
     ),
     base_t AS (
         -- orig_title: für die Suche nach weiteren XMLTV-Sendungen (other), die den Titel noch ungetrennt haben
@@ -1619,8 +1639,9 @@ BEGIN
           FROM shorttext s
     ),
     --
-    -- final: Kennzeichen enhance, ob es etwas zu ergänzen gibt.
-    final AS (
+    -- final: Kennzeichen enhance, ob es etwas zu ergänzen gibt. MATERIALIZED: sonst setzt der Planer die Teilabfrage aus
+    -- other in jede Verwendung der Zeile in src ein (f::text, to_jsonb(f), ...) und führt sie vielfach aus.
+    final AS MATERIALIZED (
         -- ergänzt: XMLTV-Zuordnung oder Staffel/Folge aus eplists (dann baut description_change die Beschreibung)
         SELECT o.*,
                (o.other_xmltv_event_id IS NOT NULL OR o.xmltv_event_id IS NOT NULL OR o.eplist_id IS NOT NULL) AS enhance
@@ -1657,7 +1678,8 @@ BEGIN
                                                        WHERE x.id = f.xmltv_event_id
                                                           OR x.id = ANY (f.other_xmltv_event_id)), '')
                                          || coalesce((SELECT e::text FROM eplists e WHERE e.id = f.eplist_id), ''))
-                                     END AS hash) h
+                                     END AS hash
+                              OFFSET 0) h -- einmal je Zeile berechnen, obwohl h.hash zweimal verwendet wird
     ),
     --
     -- del, upd, INSERT: epg_merge mit src abgleichen. Schlüssel ist die Startzeit je Kanal.
