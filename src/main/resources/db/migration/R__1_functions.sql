@@ -2225,6 +2225,7 @@ BEGIN
     IF mod = 'upd' THEN
         UPDATE timers n
            SET searchtimer_id = o.searchtimer_id,
+               event_title = o.event_title,
                times_fixed = true
           FROM timers o
          WHERE o.status = 'X'
@@ -3678,6 +3679,20 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Gleiche Sendung nach dem Titel: gleich ohne Groß-/Kleinschreibung und Leerzeichen am Rand, oder einer ist der andere
+-- mit angehängtem Folgentitel ("Serie - Folge", siehe title_series; merge trennt ihn je nach eplists ab oder nicht).
+CREATE OR REPLACE FUNCTION same_programme_title(a text, b text) RETURNS boolean AS $$
+    SELECT lower(btrim(a)) = lower(btrim(b))
+        OR starts_with(lower(btrim(a)), lower(btrim(b)) || ' - ')
+        OR starts_with(lower(btrim(b)), lower(btrim(a)) || ' - ');
+$$ LANGUAGE sql IMMUTABLE;
+
+-- Steht der Titel im Dateinamen des Timers? Der VDR schreibt ':' als '|'. Ohne Dateinamen oder Titel: true.
+CREATE OR REPLACE FUNCTION timer_file_has_title(p_filename text, p_title text) RETURNS boolean AS $$
+    SELECT p_filename IS NULL OR p_title IS NULL
+        OR position(lower(btrim(p_title)) IN lower(replace(p_filename, '|', ':'))) > 0;
+$$ LANGUAGE sql IMMUTABLE;
+
 -- Wert für die Duplikatprüfung: leerer Text gilt als fehlend
 CREATE OR REPLACE FUNCTION dup_text(t text) RETURNS text AS $$
     SELECT nullif(btrim(t), '');
@@ -3768,6 +3783,7 @@ BEGIN
 
         UPDATE timers et
            SET searchtimer_id = sid,
+               event_title = epg.title,
                times_fixed = true
          WHERE et.id = (SELECT t2.id FROM timers t2
                          WHERE t2.vdr_id = stimer.vdr_id
@@ -3845,7 +3861,8 @@ BEGIN
                                            priority,
                                            lifetime,
                                            status,
-                                           event_id) values (
+                                           event_id,
+                                           event_title) values (
                      tflags,
                      stimer.vdr_id,
                      filename,
@@ -3861,7 +3878,8 @@ BEGIN
                      stimer.priority,
                      stimer.lifetime,
                      'A',
-                     coalesce(epg.vdr_event_id, epg.xmltv_event_id)
+                     coalesce(epg.vdr_event_id, epg.xmltv_event_id),
+                     epg.title
                      );
 
                 -- timer_duplicate_done füllen
@@ -3899,31 +3917,77 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Zeiten der Suchtimer-Timer nachführen, wenn sich die Sendung verschiebt (nicht bei times_fixed, z.B. im VDR oder in
+-- der GUI geänderte Zeiten). Die Sendung wird über die Event-ID gesucht. Die meldet aber der VDR, und der ordnet einem
+-- Timer nach einer Programmänderung die Sendung zu, die seine Zeit am meisten überdeckt: Wurde eine Sendung weit
+-- verschoben (z.B. Tagesschau von 00:50 auf 01:38), gehört die Event-ID dann zu einer fremden Sendung. Deshalb muss
+-- die Sendung den Titel haben, für den der Timer angelegt wurde (event_title). Sonst gilt die Sendung desselben Titels
+-- auf dem Kanal, deren Beginn dem Timer am nächsten liegt (höchstens 12 Stunden); gibt es keine, bleibt der Timer.
+-- Ohne event_title (Timer von vor V23) muss der Titel der Sendung im Dateinamen stehen; event_title wird gelernt,
+-- sobald die Sendung zur Event-ID ganz im Timer liegt.
 CREATE OR REPLACE procedure adjust_searchtimer_timers() AS $$
 DECLARE
     t record;
     tt record;
 BEGIN
-    FOR t IN SELECT tm.id, tm.vdr_id, tm.flags, tm.start_time, tm.stop_time, em.start_time ev_start, em.stop_time ev_stop, ve.vps
+    UPDATE timers tm
+       SET event_title = x.title
+      FROM (SELECT t2.id, em.title
+              FROM timers t2
+             CROSS JOIN LATERAL (SELECT e.title, e.start_time, e.stop_time
+                                   FROM epg_merge e
+                                  WHERE e.channel_id = t2.channel_id
+                                    AND (e.vdr_event_id = t2.event_id OR e.xmltv_event_id = t2.event_id)
+                                    AND abs(e.start_time - t2.start_time) < 43200
+                                  ORDER BY abs(e.start_time - t2.start_time)
+                                  LIMIT 1) em
+             WHERE t2.searchtimer_id IS NOT NULL
+               AND t2.event_title IS NULL
+               AND em.start_time >= t2.start_time
+               AND coalesce(em.stop_time, em.start_time) <= t2.stop_time) x
+     WHERE x.id = tm.id;
+
+    FOR t IN SELECT tm.id, tm.vdr_id, tm.channel_id, tm.flags, tm.start_time, tm.stop_time,
+                    coalesce(own.start_time, alt.start_time) ev_start,
+                    coalesce(own.stop_time, alt.stop_time) ev_stop,
+                    coalesce(own.vdr_event_id, alt.vdr_event_id) ev_vdr_event_id,
+                    CASE WHEN own.start_time IS NULL THEN coalesce(alt.vdr_event_id, alt.xmltv_event_id) END new_event_id
                FROM timers tm
-               JOIN LATERAL (SELECT e.start_time, e.stop_time, e.vdr_event_id
+               JOIN LATERAL (SELECT e.title, e.start_time, e.stop_time, e.vdr_event_id
                                FROM epg_merge e
                               WHERE e.channel_id = tm.channel_id
                                 AND (e.vdr_event_id = tm.event_id OR e.xmltv_event_id = tm.event_id)
                                 AND abs(e.start_time - tm.start_time) < 43200
                               ORDER BY abs(e.start_time - tm.start_time)
                               LIMIT 1) em ON true
-               LEFT JOIN LATERAL (SELECT v.vps FROM vdr_epg v
-                                   WHERE v.channel_id = tm.channel_id AND v.event_id = em.vdr_event_id
-                                   ORDER BY abs(v.start_time - em.start_time)
-                                   LIMIT 1) ve ON true
+               -- die Sendung zur Event-ID, wenn sie (noch) die des Timers ist; ohne event_title muss ihr Titel
+               -- wenigstens im Dateinamen stehen
+               LEFT JOIN LATERAL (SELECT em.start_time, em.stop_time, em.vdr_event_id
+                                   WHERE CASE WHEN tm.event_title IS NULL
+                                              THEN timer_file_has_title(tm.filename, em.title)
+                                              ELSE same_programme_title(em.title, tm.event_title) END) own ON true
+               -- sonst die Sendung desselben Titels am nächsten zum Timer
+               LEFT JOIN LATERAL (SELECT e.start_time, e.stop_time, e.vdr_event_id, e.xmltv_event_id
+                                    FROM epg_merge e
+                                   WHERE own.start_time IS NULL
+                                     AND e.channel_id = tm.channel_id
+                                     AND e.start_time BETWEEN tm.start_time - 43200 AND tm.start_time + 43200
+                                     AND same_programme_title(e.title, tm.event_title)
+                                   ORDER BY abs(e.start_time - tm.start_time)
+                                   LIMIT 1) alt ON true
               WHERE tm.searchtimer_id IS NOT NULL
                 AND NOT tm.times_fixed
                 AND tm.status IN ('A', 'U', 'V')
                 AND coalesce(tm.weekdays, 0) = 0
                 AND tm.start_time > extract(epoch from now())
+                AND coalesce(own.start_time, alt.start_time) IS NOT NULL
     LOOP
-        SELECT * INTO tt FROM timer_event_times(t.vdr_id, t.flags, 0, t.ev_start, t.ev_stop, t.vps);
+        SELECT * INTO tt FROM timer_event_times(t.vdr_id, t.flags, 0, t.ev_start, t.ev_stop,
+                                                (SELECT v.vps FROM vdr_epg v
+                                                  WHERE v.channel_id = t.channel_id
+                                                    AND v.event_id = t.ev_vdr_event_id
+                                                  ORDER BY abs(v.start_time - t.ev_start)
+                                                  LIMIT 1));
 
         IF tt.start_time / 60 IS DISTINCT FROM t.start_time / 60 OR tt.stop_time / 60 IS DISTINCT FROM t.stop_time / 60 THEN
             BEGIN
@@ -3933,6 +3997,7 @@ BEGIN
                        day = tt.day,
                        start = tt.start,
                        stop = tt.stop,
+                       event_id = coalesce(t.new_event_id, event_id),
                        status = CASE WHEN status = 'A' THEN 'A' ELSE 'U' END
                  WHERE id = t.id;
             EXCEPTION WHEN unique_violation THEN

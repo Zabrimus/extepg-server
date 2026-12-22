@@ -246,6 +246,7 @@ Timer aller VDRs. Eindeutig über `(vdr_id, channel_id, day, start, stop, weekda
 | `status` | Abgleichstatus: `V` = wie im VDR, `A` = hinzufügen, `U` = ändern, `D` = löschen, `X` = nur intern während `timerupdate`. Details in [rest-api.md](rest-api.md#timer) |
 | `version` | Änderungszähler. Ein Trigger erhöht ihn, wenn sich Timerfelder oder der Status ändern |
 | `times_fixed` | Zeiten wurden in der GUI oder im VDR geändert. Sonst passt `adjust_searchtimer_timers` die Zeiten von Suchtimer-Timern an verschobene Sendungen an |
+| `event_title` | Titel der Sendung, für die ein Such-Timer den Timer angelegt oder übernommen hat. `adjust_searchtimer_timers` folgt der Event-ID nur, solange deren Sendung diesen Titel hat; sonst der Sendung desselben Titels am nächsten zum Timer. Der VDR ordnet einem Timer nach einer Programmänderung die Sendung zu, die seine Zeit überdeckt, und meldet deren Event-ID |
 | `sent_at`, `sent_version`, `sent_data` | Zeitpunkt, Version und Inhalt der letzten Übergabe an den VDR (`gettimerupdates`). Wurde der Timer danach noch geändert (`version <> sent_version`), setzt `marktimerupdate` ihn nicht auf `V`: er bleibt `U`, und `sent_data` wird zum neuen `raw_data`. Sonst wird er `V`, und `raw_data` wird ebenfalls auf `sent_data` gesetzt. Ein bereits übergebener `A`-Timer (`sent_at` gesetzt) wird beim Löschen oder Verschieben auf einen anderen VDR nicht direkt entfernt, sondern auf `D` gesetzt |
 
 ### timer_duplicate_done

@@ -246,6 +246,7 @@ Timers of all VDRs. Unique on `(vdr_id, channel_id, day, start, stop, weekdays)`
 | `status` | Synchronisation state: `V` = as in the VDR, `A` = add, `U` = change, `D` = delete, `X` = only internally during `timerupdate`. Details in [rest-api_en.md](rest-api_en.md#timers) |
 | `version` | Change counter. A trigger increments it when timer fields or the status change |
 | `times_fixed` | Times were changed in the GUI or on the VDR. Otherwise `adjust_searchtimer_timers` moves the times of search timer timers along with shifted events |
+| `event_title` | Title of the programme a search timer created or adopted the timer for. `adjust_searchtimer_timers` follows the event ID only while its programme has this title; otherwise the programme with the same title closest to the timer. After a schedule change the VDR assigns the programme covering the timer's time to it and reports that event ID |
 | `sent_at`, `sent_version`, `sent_data` | Time, version and content of the last hand-over to the VDR (`gettimerupdates`). If the timer was changed afterwards (`version <> sent_version`), `marktimerupdate` does not set it to `V`: it stays `U`, and `sent_data` becomes the new `raw_data`. Otherwise it becomes `V`, and `raw_data` is set to `sent_data` as well. An `A` timer that was already handed over (`sent_at` set) is not removed directly when it is deleted or moved to another VDR; it is set to `D` instead |
 
 ### timer_duplicate_done

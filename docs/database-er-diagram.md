@@ -260,6 +260,7 @@ erDiagram
         char status
         int version
         boolean times_fixed
+        text event_title
         timestamptz sent_at
         int sent_version
         text sent_data
