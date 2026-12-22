@@ -106,6 +106,7 @@ public class TimerGridView extends Div {
         grid.addColumn(LitRenderer
                         .<TimerModel>of("<div class='timer-cell'>"
                                 + "<span>"
+                                + "<vaadin-icon class='timer-epg-warning' icon='vaadin:warning' title='${item.epgWarning}' ?hidden='${!item.epgWarning}'></vaadin-icon>"
                                 + "<vaadin-icon class='timer-duplicate' icon='vaadin:copy-o' title='${item.dup}' ?hidden='${!item.dup}'></vaadin-icon>"
                                 + "${item.title}</span>"
                                 + "<span class='clamp-2' title='${item.shortText}' ?hidden='${!item.shortText}'>${item.shortText}</span>"
@@ -118,6 +119,7 @@ public class TimerGridView extends Div {
                         .withProperty("shortText", t -> StringUtils.isNotEmpty(t.getTitle()) ? StringUtils.defaultString(t.getShortText()) : "")
                         .withProperty("searchtimer", t -> StringUtils.defaultString(t.getSearchtimerName()))
                         .withProperty("dup", this::getDuplicateHint)
+                        .withProperty("epgWarning", this::getEpgWarningHint)
                         .withFunction("openSearchTimer", this::openSearchTimer)
                 ).setHeader(I18n.t("timer.col.event"))
                 .setPartNameGenerator(a -> "timer-grid-event")
@@ -246,6 +248,24 @@ public class TimerGridView extends Div {
         } catch (IllegalStateException e) {
             showError(e);
         }
+    }
+
+    // Hinweis, wenn Timer und zugeordnete Sendung nicht zusammenpassen (z.B. Sendung verschoben)
+    private String getEpgWarningHint(TimerModel timerModel) {
+        String warning = timerModel.getEpgWarning();
+        if (warning == null || warning.isEmpty()) {
+            return "";
+        }
+
+        StringBuilder hint = new StringBuilder(I18n.t("timer.epgwarning"));
+        if (warning.contains("partial")) {
+            hint.append(' ').append(I18n.t("timer.epgwarning.partial"));
+        }
+        if (warning.contains("title")) {
+            hint.append(' ').append(I18n.t("timer.epgwarning.title"));
+        }
+
+        return hint.append(' ').append(I18n.t("timer.epgwarning.suffix")).toString();
     }
 
     private String getDuplicateHint(TimerModel timerModel) {

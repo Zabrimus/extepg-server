@@ -94,6 +94,18 @@ An icon ⧉ before the title marks a **duplicate**: a timer without a search tim
 already recording or has recorded elsewhere. The tooltip names the search timer, time and channel. Such timers are
 usually unnecessary. With *Duplicates only* in the header the list shows only these timers.
 
+### Programme moved
+
+A red warning triangle before the title shows that timer and programme do not match: the programme is not completely
+inside the timer, or its title is not the one the timer was created for (for timers without a search timer: it is not
+in the file name). This happens when a programme is moved far: the VDR then assigns the programme covering the timer's
+time to the timer, and the list shows that one. The tooltip names the reason. Such timers should be checked by hand.
+
+ExtEPG adjusts timers of a search timer itself, also for programmes moved far: what counts is the title of the
+programme the search timer created the timer for. If the event ID now belongs to another programme, the timer is moved
+to the programme with the same title whose start is closest to it (at most 12 hours away); if there is none, it stays
+unchanged.
+
 ### Timers that no longer match their search timer
 
 When a search timer is changed, the timers it has already created are kept, even if their programme no longer meets the

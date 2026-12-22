@@ -97,6 +97,19 @@ Ein Symbol ⧉ vor dem Titel markiert eine **Dublette**: einen Timer ohne Suchti
 an anderer Stelle aufnimmt oder aufgenommen hat. Der Tooltip nennt Suchtimer, Zeit und Kanal. Solche Timer sind meist
 überflüssig. Mit *Nur Dubletten* in der Kopfleiste zeigt die Liste nur diese Timer.
 
+### Sendung verschoben
+
+Ein rotes Warndreieck vor dem Titel zeigt, dass Timer und Sendung nicht zusammenpassen: Die Sendung liegt nicht ganz
+im Timer, oder ihr Titel ist nicht der, für den der Timer angelegt wurde (bei Timern ohne Suchtimer: steht nicht im
+Dateinamen). Das passiert, wenn eine Sendung weit verschoben wird: Der VDR ordnet dem Timer dann die Sendung zu, die
+seine Zeit überdeckt, und die Liste zeigt diese. Der Tooltip nennt den Grund. Solche Timer sollten von Hand geprüft
+werden.
+
+Timer eines Suchtimers führt ExtEPG selbst nach, auch bei weit verschobenen Sendungen: maßgeblich ist der Titel der
+Sendung, für die der Suchtimer den Timer angelegt hat. Gehört die Event-ID inzwischen zu einer anderen Sendung, wird
+der Timer auf die Sendung desselben Titels gelegt, deren Beginn ihm am nächsten liegt (höchstens 12 Stunden entfernt);
+gibt es keine, bleibt er unverändert.
+
 ### Timer, die nicht mehr zum Suchtimer passen
 
 Wird ein Suchtimer geändert, bleiben seine bereits angelegten Timer erhalten, auch wenn ihre Sendung die neuen Kriterien

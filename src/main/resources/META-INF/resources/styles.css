@@ -228,3 +228,11 @@ a.timer-searchtimer vaadin-icon {
 .clamp-3[hidden] {
     display: none;
 }
+
+/* Timerliste: Timer und zugeordnete Sendung passen nicht zusammen (Sendung verschoben) */
+vaadin-icon.timer-epg-warning {
+    width: 1em;
+    height: 1em;
+    margin-inline-end: 0.3em;
+    color: var(--aura-red-text, red);
+}

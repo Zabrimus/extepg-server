@@ -2358,6 +2358,19 @@ BEGIN
                    em.description,
                    em.season,
                    em.episode,
+                   -- Timer und zugeordnete Sendung passen nicht zusammen (z.B. Sendung verschoben, der VDR hat dem Timer
+                   -- die Sendung zugeordnet, die seine Zeit überdeckt): 'partial' = die Sendung liegt nicht ganz im
+                   -- Timer, 'title' = ihr Titel ist nicht der, für den ein Suchtimer den Timer angelegt hat, bzw.
+                   -- steht nicht im Dateinamen. Beides möglich ("partial,title"). Nicht bei Wiederholungstimern.
+                   CASE WHEN em.start_time IS NOT NULL AND coalesce(et.weekdays, 0) = 0 THEN
+                       nullif(concat_ws(',',
+                           CASE WHEN em.start_time < et.start_time - 60
+                                  OR coalesce(em.stop_time, em.start_time) > et.stop_time + 60 THEN 'partial' END,
+                           CASE WHEN NOT CASE WHEN et.event_title IS NOT NULL
+                                              THEN same_programme_title(em.title, et.event_title)
+                                              ELSE timer_file_has_title(et.filename, em.title)
+                                          END THEN 'title' END), '')
+                   END epg_warning,
                    dup.searchtimer_name duplicate_searchtimer,
                    dup.channel_name duplicate_channel_name,
                    dup.start_time duplicate_start_time
@@ -2365,7 +2378,7 @@ BEGIN
             JOIN vdrs ev ON ev.id = et.vdr_id
             LEFT JOIN channel_mapping cm ON cm.channel_id = et.channel_id AND cm.source = 'vdr'
             LEFT JOIN LATERAL (SELECT e.title, e.short_text, e.description, e.season, e.episode,
-                                      e.vdr_event_id, e.xmltv_event_id, e.start_time
+                                      e.vdr_event_id, e.xmltv_event_id, e.start_time, e.stop_time
                                  FROM timer_epg_merge(et.channel_id, et.event_id, et.start_time, et.stop_time) e) em ON true
             LEFT JOIN LATERAL (SELECT s.name searchtimer_name,
                                       d.start_time,

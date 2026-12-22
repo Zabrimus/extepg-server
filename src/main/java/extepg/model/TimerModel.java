@@ -35,6 +35,8 @@ public class TimerModel {
     private String duplicateSearchtimer;
     private String duplicateChannelName;
     private long duplicateStartTime;
+    // "partial", "title" oder beides mit Komma; null = Timer und Sendung passen zusammen (get_timer)
+    private String epgWarning;
 
     // gui helper get methods
     public String getGuiTitle() {
@@ -119,6 +121,16 @@ public class TimerModel {
     @JsonProperty("duplicate_channel_name")
     public void setDuplicateChannelName(String duplicateChannelName) {
         this.duplicateChannelName = duplicateChannelName;
+    }
+
+    @JsonProperty("epg_warning")
+    public String getEpgWarning() {
+        return epgWarning;
+    }
+
+    @JsonProperty("epg_warning")
+    public void setEpgWarning(String epgWarning) {
+        this.epgWarning = epgWarning;
     }
 
     @JsonProperty("duplicate_start_time")
