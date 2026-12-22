@@ -2689,6 +2689,19 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Bewertung (XMLTV star-rating) als Anteil 0..1; NULL, wenn der Wert nicht verstanden wird. XMLTV sieht "3/5" vor,
+-- Quellen liefern aber auch "5 von 5 Sterne", "4,5 von 5", "3 of 5", "4 out of 5" oder Sterne "★★★★☆" (★ = voll, ☆ = leer).
+-- Text hinter der Angabe wird ignoriert.
+CREATE OR REPLACE FUNCTION star_rating_fraction(p_value text) RETURNS numeric AS $$
+    SELECT CASE
+               WHEN m IS NOT NULL AND replace(m[2], ',', '.')::numeric > 0 THEN
+                   least(replace(m[1], ',', '.')::numeric / replace(m[2], ',', '.')::numeric, 1)
+               WHEN btrim(p_value) ~ '^[★☆]+$' THEN
+                   (length(btrim(p_value)) - length(replace(btrim(p_value), '★', '')))::numeric / length(btrim(p_value))
+           END
+      FROM regexp_match(p_value, '^\s*(\d+(?:[.,]\d+)?)\s*(?:/|von|of|out of)\s*(\d+(?:[.,]\d+)?)(?:\s|$)', 'i') m
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+
 -- Programmübersicht (GUI): die zugeordneten Kanäle (channel_mapping), die ein VDR kennt, mit ihren Sendungen aus
 -- epg_merge im Zeitfenster [p_from, p_to). Name und Reihenfolge aus der channels.conf; ohne VDR (p_vdr NULL) über alle
 -- VDRs, sonst nur dessen Kanäle. Mit p_group nur die Kanäle dieser Gruppe. Kanäle ohne Sendung im Fenster haben eine
@@ -2696,7 +2709,7 @@ $$ LANGUAGE plpgsql;
 -- Je Sendung zusätzlich:
 --   timer   'active'/'inactive', wenn ein Timer (des VDR, ohne VDR aller VDRs) sie aufnimmt; Zuordnung wie in der
 --           Timerliste über timer_epg_merge. Timer, die gerade gelöscht werden (Status D), zählen nicht.
---   rating  beste Bewertung (star-rating) der XMLTV-Sendungen als Anteil 0..1; nur Werte der Form "3/5" oder "7.5/10"
+--   rating  beste Bewertung (star-rating) der XMLTV-Sendungen als Anteil 0..1 (star_rating_fraction)
 CREATE OR REPLACE FUNCTION get_epg_overview(p_vdr text, p_group text, p_from bigint, p_to bigint) RETURNS text AS $$
 DECLARE
     result text;
@@ -2733,11 +2746,9 @@ BEGIN
                                               'episode', e.episode,
                                               'timer', CASE WHEN tm.active THEN 'active'
                                                             WHEN tm.active IS NOT NULL THEN 'inactive' END,
-                                              'rating', (SELECT max(m[1]::numeric / nullif(m[2]::numeric, 0))
+                                              'rating', (SELECT max(star_rating_fraction(r.value))
                                                            FROM xmltv_epg x
                                                           CROSS JOIN LATERAL unnest(x.star_rating) r
-                                                          CROSS JOIN LATERAL regexp_match(r.value,
-                                                                '^\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*$') m
                                                           WHERE x.id = e.xmltv_event_id
                                                              OR x.id = ANY (e.other_xmltv_event_id)))
                                           ORDER BY e.start_time)
