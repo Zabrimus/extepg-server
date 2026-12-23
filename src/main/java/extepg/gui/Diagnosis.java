@@ -213,7 +213,7 @@ enum Diagnosis {
     VDRS("vdrs", EnumSet.noneOf(Param.class), EnumSet.noneOf(Param.class), """
             SELECT v.id, v.name, v.host, v.port, v.tz, v.plugin_version,
                    @T(v.last_seen) AS last_seen, v.mac, v.margin_start, v.margin_stop,
-                   @T(v.wol_attempt_at) AS wol_attempt, v.wol_timers, v.wol_error, v.wol_timer_id, v.wol_state,
+                   @T(v.wol_attempt_at) AS wol_attempt, v.wol_timers, v.wol_error, v.wol_timer_id, v.wol_state, v.switch_timers,
                    (SELECT count(*) FROM vdr_channels c WHERE c.vdr = v.name) AS channels,
                    (SELECT string_agg(s.status || ':' || s.n, ' ' ORDER BY s.status)
                       FROM (SELECT t.status, count(*) AS n FROM timers t

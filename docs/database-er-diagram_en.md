@@ -7,10 +7,11 @@ The diagram shows the tables from the Flyway migrations under `src/main/resource
 - `V1__create_table.sql`: base tables
 - `V2__searchtimer_tables.sql`: search timers
 - `V5__helper_functions.sql`: helper tables for overlaps and gaps
+- `V25__switchtimers.sql`: switch timers (newer than the baseline)
 
 The tables and columns are described in [tables_en.md](tables_en.md).
 
-Only relationships defined as foreign keys are drawn as lines. All foreign keys may be `NULL`. The dotted lines therefore show non-identifying relationships with "zero or one" on the side of the referenced table.
+Only relationships defined as foreign keys are drawn as lines. All foreign keys except `switchtimers.vdr_id` may be `NULL`. The dotted lines therefore show non-identifying relationships with "zero or one" on the side of the referenced table, "exactly one" for `switchtimers`.
 
 A static SVG version is in [database-er-diagram_en.svg](database-er-diagram_en.svg). Its source is the Mermaid block below. After changing it, regenerate the Graphviz file and the SVG like this (requires Python 3 and Graphviz):
 
@@ -235,6 +236,7 @@ erDiagram
         text wol_error
         integer wol_timer_id
         text wol_state
+        bool switch_timers
     }
 
     timers {
@@ -337,11 +339,25 @@ erDiagram
         int hits
     }
 
+    switchtimers {
+        int id PK
+        int vdr_id FK
+        text channel_id
+        int event_id
+        bigint start_time
+        bigint stop_time
+        text title
+        text short_text
+        char status
+        bigint status_time
+    }
+
     xmltv_channel o|..o{ xmltv_epg : "has programmes"
     eplists o|..o{ epg_merge : "provides season/episode"
     vdrs o|..o{ timers : "owns timers"
     vdrs o|..o{ timer_duplicate_done : "owns duplicate status"
     vdrs o|..o{ searchtimer : "target VDR"
+    vdrs ||..o{ switchtimers : "asks via switch timer"
 ```
 
 ## Notes

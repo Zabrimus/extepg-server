@@ -11,6 +11,7 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import extepg.dao.GuiDao;
+import extepg.model.EpgActionVdr;
 import extepg.model.EpgModel;
 import extepg.model.SearchTimerModel;
 import extepg.model.TimerModel;
@@ -20,7 +21,9 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ShowEpgDialog extends Dialog {
 
@@ -45,32 +48,35 @@ public class ShowEpgDialog extends Dialog {
     }
 
     /**
-     * Mit Leiste für Timer und Suchtimer (Programmübersicht): vdr ist der vorgeschlagene VDR, onChange läuft nach dem
-     * Schließen eines Timer- oder Suchtimerdialogs.
+     * Mit Leiste für Timer, Suchtimer und Umschalttimer (Programmübersicht): vdr ist der vorgeschlagene VDR, onChange
+     * läuft nach dem Schließen eines Timer- oder Suchtimerdialogs und nach dem Anlegen oder Löschen eines
+     * Umschalttimers.
      */
     public ShowEpgDialog(EpgModel epg, GuiDao dao, String vdr, Runnable onChange) {
         createDialog(epg, createTimerBar(epg, dao, vdr, onChange));
     }
 
     private static HorizontalLayout createTimerBar(EpgModel epg, GuiDao dao, String preferredVdr, Runnable onChange) {
-        List<String> timerVdrs;
+        List<EpgActionVdr> loaded;
         try {
-            timerVdrs = dao.getTimerVdrs();
+            loaded = dao.getEpgActionVdrs(epg.getChannelId(), epg.getStartTime());
         } catch (IllegalStateException e) {
             I18n.showError(e);
-            timerVdrs = List.of();
+            loaded = List.of();
         }
+        Map<String, EpgActionVdr> actionVdrs = new LinkedHashMap<>();
+        loaded.forEach(v -> actionVdrs.put(v.name(), v));
 
         ComboBox<String> vdrSelect = new ComboBox<>();
-        vdrSelect.setItems(timerVdrs);
+        vdrSelect.setItems(actionVdrs.keySet());
         vdrSelect.setPlaceholder(I18n.t("epg.timer.vdr"));
         vdrSelect.setAriaLabel(I18n.t("epg.timer.vdr"));
-        vdrSelect.setTooltipText(I18n.t(timerVdrs.isEmpty() ? "epg.timer.vdr.none" : "epg.timer.vdr.tip"));
+        vdrSelect.setTooltipText(I18n.t(actionVdrs.isEmpty() ? "epg.timer.vdr.none" : "epg.timer.vdr.tip"));
         vdrSelect.setWidth("12em");
-        if (timerVdrs.contains(preferredVdr)) {
+        if (actionVdrs.containsKey(preferredVdr)) {
             vdrSelect.setValue(preferredVdr);
-        } else if (!timerVdrs.isEmpty()) {
-            vdrSelect.setValue(timerVdrs.getFirst());
+        } else if (!actionVdrs.isEmpty()) {
+            vdrSelect.setValue(actionVdrs.keySet().iterator().next());
         }
 
         Button timerButton = new Button(I18n.t("epg.timer.create"),
@@ -82,18 +88,71 @@ public class ShowEpgDialog extends Dialog {
         searchTimerButton.setTooltipText(I18n.t("epg.searchtimer.create.tip"));
         searchTimerButton.setVisible(epg.isSeries());
 
+        Button switchButton = new Button();
+        boolean started = epg.getStartTime() <= Instant.now().getEpochSecond();
+
         Runnable updateButtons = () -> {
-            boolean selected = vdrSelect.getValue() != null;
-            timerButton.setEnabled(selected);
-            searchTimerButton.setEnabled(selected);
+            EpgActionVdr vdr = actionVdrs.get(vdrSelect.getValue());
+            boolean timers = vdr != null && vdr.timers();
+            timerButton.setEnabled(timers);
+            searchTimerButton.setEnabled(timers);
+
+            boolean exists = vdr != null && vdr.switchTimerId() != null;
+            switchButton.setText(I18n.t(exists ? "epg.switch.delete" : "epg.switch.create"));
+            switchButton.setEnabled(vdr != null && vdr.switchTimers() && (exists || !started));
+            switchButton.setTooltipText(I18n.t(vdr != null && !vdr.switchTimers() ? "epg.switch.unsupported"
+                    : exists ? "epg.switch.delete.tip" : started ? "epg.switch.started" : "epg.switch.create.tip"));
         };
+
+        switchButton.addClickListener(e -> {
+            EpgActionVdr vdr = actionVdrs.get(vdrSelect.getValue());
+            if (vdr == null) {
+                return;
+            }
+            EpgActionVdr changed = toggleSwitchTimer(epg, dao, vdr);
+            if (changed != null) {
+                actionVdrs.put(changed.name(), changed);
+                updateButtons.run();
+                if (onChange != null) {
+                    onChange.run();
+                }
+            }
+        });
+
         vdrSelect.addValueChangeListener(e -> updateButtons.run());
         updateButtons.run();
 
-        HorizontalLayout bar = new HorizontalLayout(vdrSelect, timerButton, searchTimerButton);
+        HorizontalLayout bar = new HorizontalLayout(vdrSelect, timerButton, searchTimerButton, switchButton);
         bar.setAlignItems(FlexComponent.Alignment.BASELINE);
+        bar.setWrap(true);
         bar.addClassName("epg-timer-bar");
         return bar;
+    }
+
+    /**
+     * Legt den Umschalttimer des VDR für die Sendung an oder löscht ihn.
+     *
+     * @return der VDR mit dem neuen Stand, null wenn nichts geändert wurde
+     */
+    private static EpgActionVdr toggleSwitchTimer(EpgModel epg, GuiDao dao, EpgActionVdr vdr) {
+        try {
+            if (vdr.switchTimerId() != null) {
+                dao.deleteSwitchTimers(List.of(vdr.switchTimerId()));
+                Notification.show(I18n.t("epg.switch.deleted"));
+                return new EpgActionVdr(vdr.name(), vdr.timers(), vdr.switchTimers(), null);
+            }
+
+            Integer id = dao.addSwitchTimer(vdr.name(), epg.getChannelId(), epg.getStartTime());
+            if (id == null) {
+                Notification.show(I18n.t("epg.switch.notpossible"), 5000, Notification.Position.MIDDLE);
+                return null;
+            }
+            Notification.show(I18n.t("epg.switch.created", vdr.name()));
+            return new EpgActionVdr(vdr.name(), vdr.timers(), vdr.switchTimers(), id);
+        } catch (IllegalStateException e) {
+            I18n.showError(e);
+            return null;
+        }
     }
 
     private static void createTimer(EpgModel epg, GuiDao dao, String vdr, Runnable onChange) {

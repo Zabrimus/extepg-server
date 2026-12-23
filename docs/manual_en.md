@@ -56,10 +56,11 @@ buttons of the current page are at the top. The server version is shown next to 
 ## TV guide
 
 The TV guide shows the channels as rows and the programmes on a time axis. A click on a programme opens its details.
-At the top of the details dialog you can schedule recordings directly:
+At the top of the details dialog you can schedule recordings and switch timers directly:
 
-- **VDR:** Only VDRs that handle timers can be selected, i.e. whose plugin runs with timer synchronisation (`-t`).
-  The VDR selected in the guide is preselected, otherwise the first one.
+- **VDR:** Only VDRs whose plugin runs with timer synchronisation (`-t`) or with switch timers (`-s`) can be selected.
+  The VDR selected in the guide is preselected, otherwise the first one. The buttons are only enabled if the selected
+  VDR supports the respective function.
 - **Create timer** opens the [timer dialog](#adding-and-editing-timers) with channel, directory (title), date and
   times of the programme. The VDR's margins are already included.
 - **Create search timer** is only offered for series, i.e. programmes with a season or episode, or titles that occur
@@ -67,7 +68,12 @@ At the top of the details dialog you can schedule recordings directly:
   (exact), the programme's channel and a duplicate check on title and season/episode if known, otherwise on title and
   short text.
 
-Both dialogs only save with *Save*; the guide then shows the new timer.
+- **Switch** creates a [switch timer](#switch-timers) right away: the VDR asks on its OSD 60 seconds before the start
+  whether to switch to the programme. If there already is one, the button reads *Delete switch*. It is disabled for
+  programmes that have already started.
+
+The timer and search timer dialogs only save with *Save*; the guide then shows the new timer. Programmes with a pending
+switch timer carry a blue ⇄.
 
 ## Timers
 
@@ -315,6 +321,27 @@ The order works like this:
 
 The change applies immediately; the channel gets the new EPG at the next merge. The mapping can be
 [exported](#export) as `channelmap.conf`; for how the file and the web interface relate, see the README.
+
+## Switch timers
+
+For programmes you want to watch but not record. They are created in the details dialog of the [TV guide](#tv-guide)
+with *Switch*. They need the plugin version 0.8 or later with option `-s`.
+
+60 seconds before the start the VDR shows on its OSD e.g. "Tatort at 20:15 on Das Erste HD - OK to switch". *OK*
+switches; without a key press it stays on its channel. During a replay only a note is shown. If the VDR is already on
+the channel, it does not ask. If the programme moves in the EPG, it asks at the new time.
+
+The overview shows all switch timers with their result:
+
+| Status | Meaning |
+|---|---|
+| waiting | The VDR asks 60 seconds before the start |
+| switched | Confirmed with *OK*, or the channel was already on |
+| not switched | Not confirmed, or a recording was being played back |
+| not possible | The channel is missing on the VDR, or switching failed (e.g. no free tuner) |
+| missed | The programme has been running for more than 5 minutes without a report from the VDR (switched off or plugin without `-s`) |
+
+*Delete selected* removes switch timers; the server deletes them itself one week after the programme has ended.
 
 ## Timer duplicates
 

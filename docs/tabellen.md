@@ -29,6 +29,7 @@ Bestehende Installationen wurden mit den einzelnen Migrationen aufgebaut und wer
 - `V22__epg_merge_description_hash.sql`: Spalte `epg_merge.description_hash`, damit `merge` unveränderte Beschreibungen nicht neu zusammensetzt
 - `V23__timers_event_title.sql`: Spalte `timers.event_title`, damit Suchtimer eine verschobene Sendung am Titel wiederfinden
 - `V24__vdr_wol_state.sql`: Spalte `vdrs.wol_state` für den Wake-on-LAN-Zustand der Netzwerkkarte aus `hello`
+- `V25__switchtimers.sql`: Tabelle `switchtimers` und Spalte `vdrs.switch_timers` für Umschalttimer
 
 Die Tabellen liegen im Schema aus `DB_SCHEMA` und haben kein Präfix. Zeitangaben vom Typ `bigint` (`start_time`, `stop_time`, `last_seen` usw.) sind Unix-Zeitstempel in Sekunden.
 
@@ -55,6 +56,7 @@ Das ER-Diagramm mit allen Spalten und Fremdschlüsseln steht in [database-er-dia
 | `timers` | Timer aller VDRs | REST `timerupdate`, GUI, Such-Timer |
 | `timer_duplicate_done` | Sendungen, für die ein Such-Timer schon einen Timer angelegt hat | Such-Timer, GUI, REST `deletetimerduplicates` |
 | `searchtimer` | Such-Timer | GUI, REST `updatesearchtimer` |
+| `switchtimers` | Umschalttimer | GUI, REST `markswitchtimer` |
 | `status` | Schlüssel-Wert-Speicher für den Anwendungszustand | verschiedene Jobs |
 | `debug_grabber_xml` | letzte Eingabe der internen Grabber zur Fehlersuche | Job `Grabber`, nur mit `grabber.debug = enabled` |
 
@@ -233,6 +235,7 @@ Registrierte VDRs. Eindeutig über `name`.
 | `wol_error` | Fehlermeldung des letzten Weckversuchs, `NULL` = Paket gesendet |
 | `wol_timer_id` | höchste `timers.id`, für die erfolgreich geweckt wurde. Erst ein Timer mit höherer `id` weckt erneut, auch nach einem Neustart des Servers |
 | `wol_state` | Wake-on-LAN an der Netzwerkkarte des VDR laut `hello`: `on`, `off` (Karte kann es, ist aber ausgeschaltet), `unsupported`; `NULL` = unbekannt (älteres Plugin, nicht ermittelbar). Nur für die Anzeige, das Wecken hängt nicht davon ab |
+| `switch_timers` | das Plugin führt Umschalttimer aus (Option `-s`, `hello` mit `switch=1`) |
 
 ### timers
 
@@ -266,6 +269,20 @@ Sendungen, für die ein Such-Timer bereits einen Timer angelegt oder übernommen
 | `done` | markiert den Eintrag als erledigt (die Aufnahme ist gelaufen, der VDR meldet den Timer nicht mehr). Gesetzt wird es in `update_timer`; derzeit nur zur Anzeige in der GUI |
 
 Einträge werden nicht automatisch gelöscht. In der GUI lassen sie sich von Hand entfernen.
+
+### switchtimers
+
+Umschalttimer: Sendungen, die man sehen, aber nicht aufnehmen will. Angelegt im Detaildialog der Programmübersicht (`add_switch_timer`), abgeholt vom Plugin mit Option `-s` (`getswitchtimers`), das 60 Sekunden vor Beginn im OSD fragt und das Ergebnis meldet (`markswitchtimer`).
+
+| Spalte | Bedeutung |
+|---|---|
+| `vdr_id` | VDR, der fragt; wird mit dem VDR gelöscht |
+| `channel_id`, `event_id` | Sendung (`vdr_event_id`, sonst `xmltv_event_id` aus `epg_merge`). Verschiebt sie sich, liefern `getswitchtimers` und die GUI die neuen Zeiten (`switch_timer_events`) |
+| `start_time`, `stop_time`, `title`, `short_text` | Daten der Sendung beim Anlegen |
+| `status` | `P` wartet, `S` umgeschaltet (oder der Kanal lief schon), `D` nicht umgeschaltet (nicht bestätigt, Wiedergabe lief), `F` nicht möglich (Kanal fehlt, Umschalten fehlgeschlagen) |
+| `status_time` | Zeitpunkt der Rückmeldung |
+
+Je VDR, Kanal und Beginn gibt es höchstens einen Eintrag. `delete_outdated_epg` löscht Einträge eine Woche nach dem Ende der Sendung.
 
 ### searchtimer
 

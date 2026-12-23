@@ -83,12 +83,21 @@ public class Hello {
         return state;
     }
 
+    /**
+     * Führt das Plugin Umschalttimer aus (Option -s)? "1" = ja; fehlt der Parameter (ältere Plugins oder ohne -s) oder
+     * hat er einen anderen Wert, nein.
+     */
+    static boolean switchTimers(String value) {
+        return value != null && value.trim().equals("1");
+    }
+
     @GET
     @RunOnVirtualThread
     public RestResponse<Void> getHello(@RestQuery String machineName, @RestQuery String host, @RestQuery String port,
                                        @RestQuery String tz, @RestQuery String version, @RestQuery String mac,
-                                       @RestQuery String wol) {
-        Log.tracef("received hello from %s,%s:%s,%s,%s,%s,%s", machineName, host, port, tz, version, mac, wol);
+                                       @RestQuery String wol, @RestQuery("switch") String switchTimers) {
+        Log.tracef("received hello from %s,%s:%s,%s,%s,%s,%s,%s", machineName, host, port, tz, version, mac, wol,
+                switchTimers);
 
         if (machineName == null || machineName.isBlank()) {
             Log.warn("rejected hello without machineName");
@@ -108,7 +117,8 @@ public class Hello {
         String pluginVersion = pluginVersion(version);
         String macAddress = macAddress(mac);
         String wolState = wolState(wol);
-        return db.callForResponse("update_vdr", "call update_vdr(?,?,?,?,?,?,?)", false, cs -> {
+        boolean switchEnabled = switchTimers(switchTimers);
+        return db.callForResponse("update_vdr", "call update_vdr(?,?,?,?,?,?,?,?)", false, cs -> {
             cs.setString(1, machineName);
             cs.setString(2, host);
             cs.setString(3, port);
@@ -116,6 +126,7 @@ public class Hello {
             cs.setString(5, pluginVersion);
             cs.setString(6, macAddress);
             cs.setString(7, wolState);
+            cs.setBoolean(8, switchEnabled);
         });
     }
 }

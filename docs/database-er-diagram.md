@@ -7,10 +7,11 @@ Das Diagramm bildet die Tabellen aus den Flyway-Migrationen unter `src/main/reso
 - `V1__create_table.sql`: Basistabellen
 - `V2__searchtimer_tables.sql`: Such-Timer
 - `V5__helper_functions.sql`: Hilfstabellen für Überschneidungen und Lücken
+- `V25__switchtimers.sql`: Umschalttimer (neuer als die Baseline)
 
 Die Beschreibung der Tabellen und Spalten steht in [tabellen.md](tabellen.md).
 
-Als Linien sind nur die Beziehungen eingezeichnet, die als Fremdschlüssel definiert sind. Alle Fremdschlüssel dürfen `NULL` sein. Die gepunkteten Linien zeigen deshalb nicht-identifizierende Beziehungen mit „null oder eins“ auf der Seite der referenzierten Tabelle.
+Als Linien sind nur die Beziehungen eingezeichnet, die als Fremdschlüssel definiert sind. Bis auf `switchtimers.vdr_id` dürfen alle Fremdschlüssel `NULL` sein. Die gepunkteten Linien zeigen deshalb nicht-identifizierende Beziehungen mit „null oder eins“ auf der Seite der referenzierten Tabelle, bei `switchtimers` „genau eins“.
 
 Eine statische Fassung als SVG liegt in [database-er-diagram.svg](database-er-diagram.svg). Quelle ist der Mermaid-Block unten. Nach einer Änderung daran werden die Graphviz-Datei und das SVG so neu erzeugt (benötigt Python 3 und Graphviz):
 
@@ -235,6 +236,7 @@ erDiagram
         text wol_error
         integer wol_timer_id
         text wol_state
+        bool switch_timers
     }
 
     timers {
@@ -337,11 +339,25 @@ erDiagram
         int hits
     }
 
+    switchtimers {
+        int id PK
+        int vdr_id FK
+        text channel_id
+        int event_id
+        bigint start_time
+        bigint stop_time
+        text title
+        text short_text
+        char status
+        bigint status_time
+    }
+
     xmltv_channel o|..o{ xmltv_epg : "hat Sendungen"
     eplists o|..o{ epg_merge : "liefert Staffel/Episode"
     vdrs o|..o{ timers : "besitzt Timer"
     vdrs o|..o{ timer_duplicate_done : "besitzt Dublettenstatus"
     vdrs o|..o{ searchtimer : "Ziel-VDR"
+    vdrs ||..o{ switchtimers : "fragt per Umschalttimer"
 ```
 
 ## Hinweise

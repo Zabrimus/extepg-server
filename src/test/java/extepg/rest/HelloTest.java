@@ -3,7 +3,9 @@ package extepg.rest;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HelloTest {
 
@@ -59,5 +61,15 @@ class HelloTest {
         assertNull(Hello.wolState(""));
         assertNull(Hello.wolState("g"));
         assertNull(Hello.wolState("enabled"));
+    }
+
+    @Test
+    void switchTimersOnlyWithOne() {
+        assertTrue(Hello.switchTimers("1"));
+        assertTrue(Hello.switchTimers(" 1 "));
+        assertFalse(Hello.switchTimers(null));
+        assertFalse(Hello.switchTimers(""));
+        assertFalse(Hello.switchTimers("0"));
+        assertFalse(Hello.switchTimers("yes"));
     }
 }

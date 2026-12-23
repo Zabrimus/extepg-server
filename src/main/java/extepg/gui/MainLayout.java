@@ -111,6 +111,7 @@ public class MainLayout extends AppLayout {
                 new SideNavItem(I18n.t("nav.epg"), EpgOverviewView.class, VaadinIcon.TABLE.create()),
                 new SideNavItem(I18n.t("nav.timer"), TimerGridView.class, VaadinIcon.DASHBOARD.create()),
                 new SideNavItem(I18n.t("nav.searchtimer"), SearchTimerGridView.class, VaadinIcon.SEARCH.create()),
+                new SideNavItem(I18n.t("nav.switchtimer"), SwitchTimerGridView.class, VaadinIcon.EXCHANGE.create()),
                 new SideNavItem(I18n.t("nav.channelmapping"), ChannelMappingGridView.class, VaadinIcon.LIST.create()),
                 new SideNavItem(I18n.t("nav.duplicates"), TimerDuplicateDoneGridView.class, VaadinIcon.COPY.create()),
                 new SideNavItem(I18n.t("nav.vdrs"), VdrGridView.class, VaadinIcon.SERVER.create()),

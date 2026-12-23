@@ -528,6 +528,13 @@ vaadin-icon.timer-epg-warning {
     box-shadow: inset 0 0 0 1.5px var(--aura-red-text, red);
 }
 
+/* Umschalttimer */
+.epgv-switch {
+    margin-inline-end: 0.3em;
+    color: var(--aura-blue-text, blue);
+    font-weight: 600;
+}
+
 .epgv-stars {
     color: var(--aura-orange-text, orange);
     font-weight: 600;

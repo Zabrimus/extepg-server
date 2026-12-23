@@ -29,6 +29,7 @@ Existing installations were built with the individual migrations and are still u
 - `V22__epg_merge_description_hash.sql`: column `epg_merge.description_hash`, so that `merge` does not rebuild unchanged descriptions
 - `V23__timers_event_title.sql`: column `timers.event_title`, so that search timers find a moved programme by its title
 - `V24__vdr_wol_state.sql`: column `vdrs.wol_state` for the Wake-on-LAN state of the network card from `hello`
+- `V25__switchtimers.sql`: table `switchtimers` and column `vdrs.switch_timers` for switch timers
 
 The tables are in the schema set by `DB_SCHEMA` and have no prefix. Times of type `bigint` (`start_time`, `stop_time`, `last_seen` etc.) are Unix timestamps in seconds.
 
@@ -55,6 +56,7 @@ The ER diagram with all columns and foreign keys is in [database-er-diagram_en.m
 | `timers` | Timers of all VDRs | REST `timerupdate`, GUI, search timers |
 | `timer_duplicate_done` | Programmes for which a search timer has already created a timer | search timers, GUI, REST `deletetimerduplicates` |
 | `searchtimer` | Search timers | GUI, REST `updatesearchtimer` |
+| `switchtimers` | Switch timers | GUI, REST `markswitchtimer` |
 | `status` | Key-value store for application state | various jobs |
 | `debug_grabber_xml` | Last input of the internal grabbers, for debugging | job `Grabber`, only with `grabber.debug = enabled` |
 
@@ -233,6 +235,7 @@ Registered VDRs. Unique on `name`.
 | `wol_error` | Error message of the last attempt, `NULL` = packet sent |
 | `wol_timer_id` | Highest `timers.id` a successful wake was sent for. Only a timer with a higher `id` wakes again, also after a server restart |
 | `wol_state` | Wake-on-LAN on the network card of the VDR according to `hello`: `on`, `off` (the card supports it but it is disabled), `unsupported`; `NULL` = unknown (older plugin, cannot be determined). Display only, waking does not depend on it |
+| `switch_timers` | The plugin runs switch timers (option `-s`, `hello` with `switch=1`) |
 
 ### timers
 
@@ -266,6 +269,20 @@ Programmes for which a search timer has already created or adopted a timer. The 
 | `done` | Marks the entry as done (the recording has run, the VDR no longer reports the timer). It is set in `update_timer`; currently only shown in the GUI |
 
 Entries are not deleted automatically. They can be removed manually in the GUI.
+
+### switchtimers
+
+Switch timers: programmes you want to watch but not record. Created in the details dialog of the TV guide (`add_switch_timer`), fetched by the plugin with option `-s` (`getswitchtimers`), which asks on the OSD 60 seconds before the start and reports the result (`markswitchtimer`).
+
+| Column | Meaning |
+|---|---|
+| `vdr_id` | VDR that asks; deleted together with the VDR |
+| `channel_id`, `event_id` | Programme (`vdr_event_id`, otherwise `xmltv_event_id` from `epg_merge`). If it moves, `getswitchtimers` and the GUI return the new times (`switch_timer_events`) |
+| `start_time`, `stop_time`, `title`, `short_text` | Programme data when created |
+| `status` | `P` pending, `S` switched (or the channel was already on), `D` not switched (not confirmed, replay running), `F` not possible (channel missing, switching failed) |
+| `status_time` | Time of the report |
+
+There is at most one entry per VDR, channel and start. `delete_outdated_epg` deletes entries one week after the programme has ended.
 
 ### searchtimer
 

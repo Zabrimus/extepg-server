@@ -420,6 +420,9 @@ public class EpgOverviewView extends Div {
                     tip.append("\n").append(I18n.t("active".equals(event.timer())
                             ? "epgview.timer.active" : "epgview.timer.inactive"));
                 }
+                if (event.switchTimer()) {
+                    tip.append("\n").append(I18n.t("epgview.switch"));
+                }
 
                 sb.append("<div class=\"").append(cls).append("\" data-ev=\"").append(shown.size())
                         .append("\" style=\"left:").append(percent((start - from) / length))
@@ -428,6 +431,9 @@ public class EpgOverviewView extends Div {
                         .append("<div class=\"epgv-line\">");
                 if (event.timer() != null) {
                     sb.append("<span class=\"epgv-rec\"></span>");
+                }
+                if (event.switchTimer()) {
+                    sb.append("<span class=\"epgv-switch\">⇄</span>");
                 }
                 sb.append("<span class=\"epgv-time\">").append(time(event.startTime())).append("</span> ");
                 if (stars != null) {

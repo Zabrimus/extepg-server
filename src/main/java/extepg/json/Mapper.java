@@ -131,8 +131,12 @@ public class Mapper {
         return fromJson(timerJson, TimerModel.class);
     }
 
-    public static List<String> toStringList(String values) {
-        return fromJsonList(values, String.class);
+    public static List<EpgActionVdr> toEpgActionVdrList(String vdrs) {
+        return fromJsonList(vdrs, EpgActionVdr.class);
+    }
+
+    public static List<SwitchTimerModel> toSwitchTimerModelList(String switchTimers) {
+        return fromJsonList(switchTimers, SwitchTimerModel.class);
     }
 
     public static EpgModel toEpgModel(String epgJson) {

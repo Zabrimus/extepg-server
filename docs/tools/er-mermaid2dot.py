@@ -24,12 +24,12 @@ for line in block.splitlines():
         parts = s.split()
         tables[cur].append((parts[0], parts[1], parts[2] if len(parts) > 2 else ""))
     elif m := re.match(r'(\w+) (\S+) (\w+) : "(.*)"', s):
-        rels.append((m.group(1), m.group(3), m.group(4)))
+        rels.append((m.group(1), m.group(3), m.group(4), m.group(2)))
 
 groups = [
   (T["groups"][0], "#e8f1fb", ["xmltv_channel", "xmltv_epg", "xmltv_epg_errors", "vdr_epg", "vdr_channels", "channel_mapping"]),
   (T["groups"][1], "#eaf6ec", ["eplists", "eplist_files", "epg_merge", "epg_merge_overlaps", "epg_merge_gaps", "categories", "epg_merge_pending"]),
-  (T["groups"][2], "#fdf1e3", ["vdrs", "timers", "timer_duplicate_done", "searchtimer"]),
+  (T["groups"][2], "#fdf1e3", ["vdrs", "timers", "timer_duplicate_done", "searchtimer", "switchtimers"]),
   (T["groups"][3], "#f2f2f2", ["status", "debug_grabber_xml"]),
 ]
 assert sorted(sum((g[2] for g in groups), [])) == sorted(order), set(order) ^ set(sum((g[2] for g in groups), []))
@@ -50,19 +50,21 @@ for i, (title, color, names) in enumerate(groups):
             name = f"<b>{col}</b>" if k == "PK" else (f"<u>{col}</u>" if k else col)
             rows.append(f'<tr><td align="left" port="{col}">{name}</td><td align="left"><font color="#666666">{html.escape(typemap.get(typ, typ))}</font></td><td align="left">{('<font color="#a0522d">' + k + '</font>') if k else ' '}</td></tr>')
         out.append(f'    {t} [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" bgcolor="white" color="#3b5b7a">{"".join(rows)}</table>>];')
-    children = {b for _, b, _ in rels}
+    children = {b for _, b, _, _ in rels}
     top = [n for n in names if n not in children]
     out.append('    { rank=same; ' + '; '.join(top) + '; }')
     out.append('  }')
-children = {b for _, b, _ in rels}
+children = {b for _, b, _, _ in rels}
 for (_, _, cur), (_, _, nxt) in zip(groups, groups[1:]):
     bottom = next((n for n in cur if n in children), cur[0])
     top = next(n for n in nxt if n not in children)
     out.append(f'  {bottom} -> {top} [style=invis];')
 fk_target = {("xmltv_channel", "xmltv_epg"): "xmltv_channel_id", ("eplists", "epg_merge"): "eplist_id"}
-for a, b, lab in rels:
+for a, b, lab, card in rels:
     col = fk_target.get((a, b), "vdr_id")
-    out.append(f'  {a} -> {b} [label="{lab}\\n({b}.{col})", style=dashed, dir=both, arrowhead=crowodot, arrowtail=teeodot];')
+    # "||" auf der Seite der referenzierten Tabelle: Fremdschlüssel NOT NULL (genau eins), sonst null oder eins
+    tail = "tee" if card.startswith("||") else "teeodot"
+    out.append(f'  {a} -> {b} [label="{lab}\\n({b}.{col})", style=dashed, dir=both, arrowhead=crowodot, arrowtail={tail}];')
 out.append('}')
 open(sys.argv[2], "w").write("\n".join(out) + "\n")
 print(len(order), "tables,", len(rels), "relations")

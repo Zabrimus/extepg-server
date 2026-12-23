@@ -1947,6 +1947,10 @@ BEGIN
     DELETE from vdr_epg
     where stop_time < oldtime;
 
+    -- Umschalttimer bleiben mit ihrem Ergebnis noch eine Woche in der Übersicht
+    DELETE FROM switchtimers
+    WHERE stop_time < extract(epoch from now() - interval '7 days');
+
     PERFORM set_config('extepg.skip_merge_pending', 'off', true);
     PERFORM set_config('extepg.skip_change_counter', 'off', true);
 END;
@@ -1986,18 +1990,22 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- V18: Plugin-Version als 5. Parameter, V19: MAC-Adresse als 6., V24: Wake-on-LAN-Zustand als 7. Die älteren
--- Fassungen müssen weg, sonst wäre ein Aufruf mit 4 bis 6 Argumenten mehrdeutig
+-- V18: Plugin-Version als 5. Parameter, V19: MAC-Adresse als 6., V24: Wake-on-LAN-Zustand als 7., V25: Umschalttimer
+-- als 8. Die älteren Fassungen müssen weg, sonst wäre ein Aufruf mit 4 bis 7 Argumenten mehrdeutig
 DROP PROCEDURE IF EXISTS update_vdr(text, text, text, text);
 DROP PROCEDURE IF EXISTS update_vdr(text, text, text, text, text);
 DROP PROCEDURE IF EXISTS update_vdr(text, text, text, text, text, text);
+DROP PROCEDURE IF EXISTS update_vdr(text, text, text, text, text, text, text);
 -- pv: Version des Plugins, NULL bei älteren Plugins ohne Versionsangabe
 -- m:  MAC-Adresse (aa:bb:cc:dd:ee:ff), NULL bei älteren Plugins oder wenn das Plugin sie nicht ermitteln konnte.
 --     NULL überschreibt eine bekannte MAC nicht, damit ein vorübergehender Fehler im Plugin sie nicht löscht.
 -- w:  Wake-on-LAN an der Netzwerkkarte des VDR ('on', 'off', 'unsupported'), NULL = unbekannt. Wird immer
 --     übernommen, weil das Plugin den aktuellen Zustand meldet.
+-- s:  das Plugin führt Umschalttimer aus (Option -s); NULL (ältere Plugins) = nein
 CREATE OR REPLACE PROCEDURE update_vdr(n text, h text, p text, t text, pv text DEFAULT NULL, m text DEFAULT NULL,
-                                       w text DEFAULT NULL)  AS $$
+                                       w text DEFAULT NULL, s boolean DEFAULT NULL)  AS $$
+DECLARE
+    sw boolean := coalesce(s, false);
 BEGIN
     -- der VDR meldet sich alle 20 Sekunden: last_seen nur alle 5 Minuten fortschreiben. Erst ändern, nur für
     -- einen neuen VDR einfügen (ON CONFLICT DO UPDATE würde die Zeile bei jeder Meldung sperren und damit schreiben).
@@ -2008,16 +2016,17 @@ BEGIN
            tz   = t,
            plugin_version = pv,
            mac  = coalesce(m, mac),
-           wol_state = w
+           wol_state = w,
+           switch_timers = sw
      WHERE name = n
-       AND ((host, port, tz, plugin_version, wol_state) IS DISTINCT FROM (h, p, t, pv, w)
+       AND ((host, port, tz, plugin_version, wol_state, switch_timers) IS DISTINCT FROM (h, p, t, pv, w, sw)
             OR (m IS NOT NULL AND mac IS DISTINCT FROM m)
             OR last_seen < extract(epoch from now()) - 300);
 
     -- vorher prüfen: ein INSERT ... ON CONFLICT holt auch bei vorhandenem VDR eine neue id aus der Sequenz
     IF NOT FOUND AND NOT EXISTS (SELECT 1 FROM vdrs WHERE name = n) THEN
-        INSERT INTO vdrs (name, host, port, tz, last_seen, plugin_version, mac, wol_state)
-        VALUES (n, h, p, t, extract(epoch from now()), pv, m, w)
+        INSERT INTO vdrs (name, host, port, tz, last_seen, plugin_version, mac, wol_state, switch_timers)
+        VALUES (n, h, p, t, extract(epoch from now()), pv, m, w, sw)
         ON CONFLICT (name) DO NOTHING;
     END IF;
 END;
@@ -2045,6 +2054,7 @@ BEGIN
     END IF;
 
     DELETE FROM timer_duplicate_done WHERE vdr_id = v_id;
+    DELETE FROM switchtimers WHERE vdr_id = v_id;
     DELETE FROM timers WHERE vdr_id = v_id;
     GET DIAGNOSTICS v_timers = ROW_COUNT;
     DELETE FROM vdr_channels WHERE vdr = p_name;
@@ -2764,12 +2774,20 @@ $$ LANGUAGE sql STABLE;
 -- Fenster (für den Index auf channel_id, start_time). Je Sendung zusätzlich:
 --   timer   'active'/'inactive', wenn ein Timer sie aufnimmt (epg_overview_timers)
 --   rating  beste Bewertung als Anteil 0..1 (epg_event_rating)
+--   switch  true, wenn ein wartender Umschalttimer (des VDR, ohne VDR: irgendeines) für sie besteht
 CREATE OR REPLACE FUNCTION get_epg_overview(p_vdr text, p_group text, p_from bigint, p_to bigint) RETURNS text AS $$
 DECLARE
     result text;
 BEGIN
     WITH tm AS (
         SELECT * FROM epg_overview_timers(p_vdr, p_from, p_to)
+    ),
+    sw AS (
+        SELECT DISTINCT s.channel_id, s.start_time
+          FROM switch_timer_events((SELECT v.id FROM vdrs v WHERE v.name = p_vdr)) s
+         WHERE s.status = 'P'
+           AND s.start_time < p_to
+           AND s.stop_time > p_from - 86400
     )
     SELECT json_agg(json_build_object(
                'channel_id', ch.channel_id,
@@ -2785,10 +2803,12 @@ BEGIN
                                               'parental_rating', e.parental_rating,
                                               'timer', CASE WHEN tm.active THEN 'active'
                                                             WHEN tm.active IS NOT NULL THEN 'inactive' END,
-                                              'rating', epg_event_rating(e.xmltv_event_id, e.other_xmltv_event_id))
+                                              'rating', epg_event_rating(e.xmltv_event_id, e.other_xmltv_event_id),
+                                              'switch', sw.channel_id IS NOT NULL)
                                           ORDER BY e.start_time)
                                      FROM epg_merge e
                                      LEFT JOIN tm ON tm.channel_id = e.channel_id AND tm.start_time = e.start_time
+                                     LEFT JOIN sw ON sw.channel_id = e.channel_id AND sw.start_time = e.start_time
                                     WHERE e.channel_id = ch.channel_id
                                       AND e.start_time < p_to
                                       AND e.start_time > p_from - 86400
@@ -2917,11 +2937,26 @@ CREATE OR REPLACE FUNCTION get_epg_overview_entry(p_channel_id text, p_start_tim
        AND e.start_time = p_start_time
 $$ LANGUAGE sql STABLE;
 
--- VDRs, die Timer verarbeiten: nur das Plugin mit Timer-Synchronisation (-t) meldet seine Vor-/Nachlaufzeiten
-CREATE OR REPLACE FUNCTION get_timer_vdrs() RETURNS text AS $$
-    SELECT coalesce(json_agg(name ORDER BY upper(name)), '[]'::json)::text
-      FROM vdrs
-     WHERE margin_start IS NOT NULL
+DROP FUNCTION IF EXISTS get_timer_vdrs();
+
+-- VDRs für die Leiste im Detaildialog der Programmübersicht, mit dem, was sie für eine Sendung können:
+--   timers           verarbeitet Timer: nur das Plugin mit Timer-Synchronisation (-t) meldet Vor-/Nachlaufzeiten
+--   switch           führt Umschalttimer aus (Plugin-Option -s, mit hello gemeldet)
+--   switch_timer_id  wartender Umschalttimer dieses VDR für die Sendung, sonst NULL
+CREATE OR REPLACE FUNCTION get_epg_action_vdrs(p_channel_id text, p_start_time bigint) RETURNS text AS $$
+    SELECT coalesce(json_agg(json_build_object(
+               'name',            v.name,
+               'timers',          v.margin_start IS NOT NULL,
+               'switch',          v.switch_timers,
+               'switch_timer_id', (SELECT s.id FROM switchtimers s
+                                    WHERE s.vdr_id = v.id
+                                      AND s.channel_id = p_channel_id
+                                      AND s.start_time = p_start_time
+                                      AND s.status = 'P'))
+               ORDER BY upper(v.name)), '[]'::json)::text
+      FROM vdrs v
+     WHERE v.margin_start IS NOT NULL
+        OR v.switch_timers
 $$ LANGUAGE sql STABLE;
 
 CREATE OR REPLACE FUNCTION local_midnight(t bigint, tz text) RETURNS bigint AS $$
@@ -2991,6 +3026,92 @@ CREATE OR REPLACE FUNCTION get_epg_timer_proposal(p_channel_id text, p_start_tim
      WHERE e.channel_id = p_channel_id
        AND e.start_time = p_start_time
 $$ LANGUAGE sql STABLE;
+
+-- Umschalttimer für eine Sendung aus epg_merge anlegen (GUI). Eine Sendung, die schon begonnen hat, und ein VDR ohne
+-- Umschalttimer werden abgelehnt (NULL). Gibt es für die Sendung schon einen Umschalttimer, wartet er wieder.
+-- Ergebnis: id des Umschalttimers oder NULL
+CREATE OR REPLACE FUNCTION add_switch_timer(p_vdr text, p_channel_id text, p_start_time bigint) RETURNS integer AS $$
+    INSERT INTO switchtimers AS s (vdr_id, channel_id, event_id, start_time, stop_time, title, short_text)
+    SELECT v.id, e.channel_id, coalesce(e.vdr_event_id, e.xmltv_event_id), e.start_time, e.stop_time, e.title,
+           e.short_text
+      FROM epg_merge e
+      JOIN vdrs v ON v.name = p_vdr AND v.switch_timers
+     WHERE e.channel_id = p_channel_id
+       AND e.start_time = p_start_time
+       AND e.start_time > extract(epoch from now())
+    ON CONFLICT (vdr_id, channel_id, start_time) DO UPDATE
+        SET status = 'P', status_time = NULL, event_id = EXCLUDED.event_id, stop_time = EXCLUDED.stop_time,
+            title = EXCLUDED.title, short_text = EXCLUDED.short_text
+    RETURNING s.id
+$$ LANGUAGE sql;
+
+CREATE OR REPLACE PROCEDURE delete_switch_timers(p_ids integer[]) AS $$
+    DELETE FROM switchtimers WHERE id = ANY (p_ids);
+$$ LANGUAGE sql;
+
+-- Umschalttimer mit der Sendung, wie sie jetzt im EPG steht (timer_epg_merge, wie bei Timern): hat sie sich
+-- verschoben, gelten deren Zeiten. Ohne passende Sendung bleiben die gespeicherten.
+CREATE OR REPLACE FUNCTION switch_timer_events(p_vdr_id integer)
+    RETURNS TABLE(id integer, vdr_id integer, channel_id text, start_time bigint, stop_time bigint, title text,
+                  short_text text, status char, status_time bigint) AS $$
+    SELECT s.id, s.vdr_id, s.channel_id,
+           CASE WHEN s.status = 'P' THEN coalesce(e.start_time, s.start_time) ELSE s.start_time END,
+           CASE WHEN s.status = 'P' THEN coalesce(e.stop_time, s.stop_time) ELSE s.stop_time END,
+           s.title, s.short_text, s.status, s.status_time
+      FROM switchtimers s
+      LEFT JOIN LATERAL (SELECT m.start_time, m.stop_time
+                           FROM timer_epg_merge(s.channel_id, s.event_id, s.start_time, s.stop_time) m
+                          WHERE s.status = 'P'
+                            AND coalesce(upper(m.title), '') = coalesce(upper(s.title), '')) e ON true
+     WHERE p_vdr_id IS NULL OR s.vdr_id = p_vdr_id
+$$ LANGUAGE sql STABLE;
+
+-- Übersicht der Umschalttimer (GUI), neueste Sendung zuerst
+CREATE OR REPLACE FUNCTION get_switch_timers() RETURNS text AS $$
+    SELECT coalesce(json_agg(json_build_object(
+               'id',           s.id,
+               'vdr_name',     v.name,
+               'channel_id',   s.channel_id,
+               'channel_name', coalesce((SELECT vc.channel_name FROM vdr_channels vc
+                                          WHERE vc.channel_id = s.channel_id
+                                          ORDER BY vc.vdr IS DISTINCT FROM v.name LIMIT 1), s.channel_id),
+               'start_time',   s.start_time,
+               'stop_time',    s.stop_time,
+               'title',        s.title,
+               'short_text',   s.short_text,
+               'status',       s.status,
+               'status_time',  s.status_time)
+               ORDER BY s.start_time DESC, upper(v.name)), '[]'::json)::text
+      FROM switch_timer_events(NULL) s
+      JOIN vdrs v ON v.id = s.vdr_id
+$$ LANGUAGE sql STABLE;
+
+-- wartende Umschalttimer eines VDR für das Plugin: alle, die noch nicht länger als 5 Minuten laufen
+CREATE OR REPLACE FUNCTION get_vdr_switch_timers(p_vdr text) RETURNS text AS $$
+    SELECT coalesce(json_agg(json_build_object(
+               'id',           s.id,
+               'channel_id',   s.channel_id,
+               'start_time',   s.start_time,
+               'title',        coalesce(s.title, ''))
+               ORDER BY s.start_time), '[]'::json)::text
+      FROM vdrs v
+     CROSS JOIN LATERAL switch_timer_events(v.id) s
+     WHERE v.name = p_vdr
+       AND s.status = 'P'
+       AND s.start_time > extract(epoch from now()) - 300
+$$ LANGUAGE sql STABLE;
+
+-- Ergebnis eines Umschalttimers vom Plugin ('S', 'D' oder 'F'); nur ein wartender Umschalttimer des VDR wird geändert
+CREATE OR REPLACE PROCEDURE mark_switch_timer(p_vdr text, p_id integer, p_status text) AS $$
+    UPDATE switchtimers s
+       SET status = p_status, status_time = extract(epoch from now())
+      FROM vdrs v
+     WHERE s.id = p_id
+       AND v.id = s.vdr_id
+       AND v.name = p_vdr
+       AND s.status = 'P'
+       AND p_status IN ('S', 'D', 'F');
+$$ LANGUAGE sql;
 
 CREATE OR REPLACE FUNCTION timer_vps_change() RETURNS trigger AS $$
 DECLARE

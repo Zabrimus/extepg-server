@@ -229,17 +229,68 @@ public class GuiDao {
     }
 
     /**
-     * VDRs, die Timer verarbeiten (Plugin mit Timer-Synchronisation).
+     * VDRs, die Timer oder Umschalttimer verarbeiten, mit dem wartenden Umschalttimer für die Sendung.
      */
-    public List<String> getTimerVdrs() {
+    public List<EpgActionVdr> getEpgActionVdrs(String channelId, long startTime) {
         try (Connection con = dataSource.getConnection();
-             PreparedStatement ps = con.prepareStatement("select get_timer_vdrs()");
+             PreparedStatement ps = con.prepareStatement("select get_epg_action_vdrs(?, ?)")) {
+
+            ps.setString(1, channelId);
+            ps.setLong(2, startTime);
+
+            try (ResultSet result = ps.executeQuery()) {
+                return Mapper.toEpgActionVdrList(result.next() ? result.getString(1) : null);
+            }
+        } catch (SQLException | RuntimeException e) {
+            Log.error("Error reading vdrs", e);
+            throw new LocalizedException("error.vdrs.read", e, e.getMessage());
+        }
+    }
+
+    /**
+     * Umschalttimer für eine Sendung anlegen.
+     *
+     * @return id des Umschalttimers, null wenn die Sendung schon begonnen hat, nicht mehr existiert oder der VDR keine
+     * Umschalttimer ausführt
+     */
+    public Integer addSwitchTimer(String vdr, String channelId, long startTime) {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("select add_switch_timer(?, ?, ?)")) {
+
+            ps.setString(1, vdr);
+            ps.setString(2, channelId);
+            ps.setLong(3, startTime);
+
+            try (ResultSet result = ps.executeQuery()) {
+                return result.next() ? result.getObject(1, Integer.class) : null;
+            }
+        } catch (SQLException | RuntimeException e) {
+            Log.error("Error adding switch timer", e);
+            throw new LocalizedException("error.switchtimer.add", e, e.getMessage());
+        }
+    }
+
+    public void deleteSwitchTimers(Collection<Integer> ids) {
+        try (Connection con = dataSource.getConnection();
+             CallableStatement cs = con.prepareCall("call delete_switch_timers(?)")) {
+
+            cs.setArray(1, con.createArrayOf("integer", ids.toArray()));
+            cs.execute();
+        } catch (SQLException | RuntimeException e) {
+            Log.error("Error deleting switch timers", e);
+            throw new LocalizedException("error.switchtimer.delete", e, e.getMessage());
+        }
+    }
+
+    public List<SwitchTimerModel> getSwitchTimers() {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("select get_switch_timers()");
              ResultSet result = ps.executeQuery()) {
 
-            return Mapper.toStringList(result.next() ? result.getString(1) : null);
+            return Mapper.toSwitchTimerModelList(result.next() ? result.getString(1) : null);
         } catch (SQLException | RuntimeException e) {
-            Log.error("Error reading timer vdrs", e);
-            throw new LocalizedException("error.vdrs.read", e, e.getMessage());
+            Log.error("Error reading switch timers", e);
+            throw new LocalizedException("error.switchtimer.read", e, e.getMessage());
         }
     }
 

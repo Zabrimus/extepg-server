@@ -6,6 +6,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
 @RegisterForReflection(targets = {
         ChannelMappingRecord.class,
         DryRunSearchTimerModel.class,
+        EpgActionVdr.class,
         EpgModel.class,
         EpgGridModel.Channel.class,
         EpgGridModel.Event.class,
@@ -13,6 +14,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
         EpgGridModel.HitResult.class,
         JsonChannels.class,
         SearchTimerModel.class,
+        SwitchTimerModel.class,
         TimerDuplicateDoneModel.class,
         TimerModel.class,
         VDR.class,

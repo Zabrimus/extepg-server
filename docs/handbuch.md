@@ -59,10 +59,11 @@ Knöpfe der jeweiligen Seite. Neben dem Titel *ExtEPG* steht die Version des Ser
 ## Programm
 
 Die Programmübersicht zeigt die Kanäle als Zeilen und die Sendungen auf einer Zeitachse. Ein Klick auf eine Sendung
-öffnet ihre Details. Oben im Detaildialog lassen sich direkt Aufnahmen anlegen:
+öffnet ihre Details. Oben im Detaildialog lassen sich direkt Aufnahmen und Umschalttimer anlegen:
 
-- **VDR:** Zur Auswahl stehen nur VDRs, die Timer verarbeiten, also deren Plugin mit Timer-Synchronisation (`-t`)
-  läuft. Vorausgewählt ist der VDR der Übersicht, sonst der erste.
+- **VDR:** Zur Auswahl stehen nur VDRs, deren Plugin mit Timer-Synchronisation (`-t`) oder mit Umschalttimern (`-s`)
+  läuft. Vorausgewählt ist der VDR der Übersicht, sonst der erste. Die Knöpfe sind nur aktiv, wenn der gewählte VDR
+  die jeweilige Funktion unterstützt.
 - **Timer anlegen** öffnet den [Timerdialog](#timer-anlegen-und-bearbeiten) mit Kanal, Verzeichnis (Titel), Datum und
   Uhrzeiten der Sendung. Vor- und Nachlauf des VDR sind schon eingerechnet.
 - **Suchtimer anlegen** gibt es nur bei Serien, also bei Sendungen mit Staffel oder Folge oder mit Titeln, die im EPG
@@ -70,7 +71,12 @@ Die Programmübersicht zeigt die Kanäle als Zeilen und die Sendungen auf einer 
   (exakt), dem Kanal der Sendung und der Duplikatprüfung auf Titel und Staffel/Episode, wenn diese bekannt sind, sonst
   auf Titel und Kurztext.
 
-Beide Dialoge speichern erst mit *Speichern*; danach zeigt die Übersicht den neuen Timer.
+- **Umschalten** legt sofort einen [Umschalttimer](#umschalttimer) an: Der VDR fragt 60 Sekunden vor Beginn im OSD,
+  ob er auf die Sendung umschalten soll. Gibt es schon einen, heißt der Knopf *Umschalten löschen*. Für Sendungen, die
+  schon begonnen haben, ist er gesperrt.
+
+Timer- und Suchtimerdialog speichern erst mit *Speichern*; danach zeigt die Übersicht den neuen Timer. Sendungen mit
+wartendem Umschalttimer tragen ein blaues ⇄.
 
 ## Timer
 
@@ -327,6 +333,27 @@ Die Reihenfolge wirkt so:
 
 Die Änderung gilt sofort, beim nächsten Zusammenführen bekommt der Kanal das neue EPG. Die Zuordnung lässt sich als
 `channelmap.conf` [exportieren](#export); zum Verhältnis von Datei und Oberfläche siehe die README.
+
+## Umschalttimer
+
+Für Sendungen, die man sehen, aber nicht aufnehmen will. Angelegt werden sie im Detaildialog der
+[Programmübersicht](#programm) mit *Umschalten*. Voraussetzung ist das Plugin ab Version 0.8 mit der Option `-s`.
+
+60 Sekunden vor Beginn zeigt der VDR im OSD z.B. „Tatort um 20:15 auf Das Erste HD - OK schaltet um“. Mit *OK*
+schaltet er um, ohne Tastendruck bleibt er auf dem Kanal. Läuft gerade eine Wiedergabe, erscheint nur ein Hinweis.
+Steht der VDR schon auf dem Kanal, fragt er nicht. Verschiebt sich die Sendung im EPG, fragt er zur neuen Zeit.
+
+Die Übersicht zeigt alle Umschalttimer mit ihrem Ergebnis:
+
+| Status | Bedeutung |
+|---|---|
+| wartet | Der VDR fragt 60 Sekunden vor Beginn |
+| umgeschaltet | Mit *OK* bestätigt, oder der Kanal lief schon |
+| nicht umgeschaltet | Nicht bestätigt, oder es lief eine Wiedergabe |
+| nicht möglich | Der Kanal fehlt auf dem VDR, oder das Umschalten ist fehlgeschlagen (z.B. kein Tuner frei) |
+| verpasst | Die Sendung läuft seit mehr als 5 Minuten, ohne dass der VDR sich gemeldet hat (ausgeschaltet oder Plugin ohne `-s`) |
+
+*Ausgewählte löschen* entfernt Umschalttimer; eine Woche nach dem Ende der Sendung löscht der Server sie selbst.
 
 ## Timer-Duplikate
 

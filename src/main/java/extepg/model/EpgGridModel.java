@@ -34,7 +34,9 @@ public final class EpgGridModel {
                         // "active", "inactive" oder null (kein Timer)
                         @JsonProperty("timer") String timer,
                         // beste Bewertung als Anteil 0..1, null = keine
-                        @JsonProperty("rating") Double rating) {
+                        @JsonProperty("rating") Double rating,
+                        // wartender Umschalttimer
+                        @JsonProperty("switch") boolean switchTimer) {
 
         public Event {
             categories = categories == null ? List.of() : categories;

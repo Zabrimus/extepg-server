@@ -34,6 +34,8 @@ An OpenAPI description is available at `/q/openapi` (YAML, `?format=json` for JS
 | POST | `/extepg/timerupdate` | `TimerUpdate` | Take over a VDR's current timer list | no |
 | GET | `/extepg/gettimerupdates` | `GetTimerUpdates` | Fetch pending timer changes for a VDR | no |
 | POST | `/extepg/marktimerupdate` | `MarkTimerUpdate` | Confirm executed timer changes | no |
+| GET | `/extepg/getswitchtimers` | `GetSwitchTimers` | Get a VDR's pending switch timers | no |
+| GET | `/extepg/markswitchtimer` | `MarkSwitchTimer` | Report the result of a switch timer | no |
 | GET | `/extepg/getsearchtimers` | `GetSearchTimers` | Fetch all search timers | no |
 | POST | `/extepg/updatesearchtimer` | `UpdateSearchTimer` | Create or change a search timer | no |
 | GET | `/extepg/gettimerduplicates` | `GetTimerDuplicates` | Fetch all timer duplicates | no |
@@ -45,7 +47,7 @@ An OpenAPI description is available at `/q/openapi` (YAML, `?format=json` for JS
 
 ### GET /extepg/hello
 
-A VDR registers with the server or updates its data. The plugin calls this endpoint regularly: every 10 minutes from the channel or hello thread, after a failure already after 30 seconds, and additionally before each timer sync (every 20 seconds). The plugin sends channels, timers and `collectedepg` only after a successful `hello`. It calls the procedure `update_vdr(name, host, port, tz, plugin_version, mac, wol_state)`, which creates or updates the entry in `vdrs` and sets `last_seen` to the current time.
+A VDR registers with the server or updates its data. The plugin calls this endpoint regularly: every 10 minutes from the channel or hello thread, after a failure already after 30 seconds, and additionally before each timer sync (every 20 seconds). The plugin sends channels, timers and `collectedepg` only after a successful `hello`. It calls the procedure `update_vdr(name, host, port, tz, plugin_version, mac, wol_state, switch_timers)`, which creates or updates the entry in `vdrs` and sets `last_seen` to the current time.
 
 Query parameters:
 
@@ -58,6 +60,7 @@ Query parameters:
 | `version` | no | Plugin version, stored in `vdrs.plugin_version` and shown in the GUI under *VDRs*. Allowed are `[A-Za-z0-9._+~-]`, at most 32 characters; an invalid value is discarded (the registration still succeeds). Older plugins do not send it |
 | `mac` | no | MAC address of the VDR for Wake-on-LAN, e.g. `00:1a:2b:3c:4d:5e` (also with `-` and in upper case; stored as `aa:bb:cc:dd:ee:ff`) in `vdrs.mac`. Invalid values, `00:00:00:00:00:00` and multicast addresses are discarded (the registration still succeeds). If missing, a known MAC is kept. Older plugins do not send it |
 | `wol` | no | Wake-on-LAN on the network card with this MAC: `on`, `off` (the card supports it but it is disabled) or `unsupported`, in `vdrs.wol_state`. The plugin reads it like `ethtool <if>`, or without root rights from `/sys/class/net/<if>/device/power/wakeup`. Other values are discarded; if missing, the state is unknown (`NULL`). Older plugins do not send it |
+| `switch` | no | `1` if the plugin runs switch timers (option `-s`), in `vdrs.switch_timers`. If missing or any other value, `false`. Older plugins do not send it |
 
 Responses:
 - `200`: stored.
@@ -423,6 +426,51 @@ Responses:
 - `200`: processed.
 - `400`: `X-VDR` is missing, or `X-MOD` is not `add`, `upd` or `del`.
 - `500`: error. The first 2000 characters of the body are logged.
+
+## Switch timers
+
+Switch timers are created in the GUI (details dialog of the TV guide) and stored in `switchtimers`. The plugin with option `-s` fetches the pending ones every 30 seconds, asks on the OSD 60 seconds before the start whether to switch, and reports the result.
+
+### GET /extepg/getswitchtimers
+
+Returns the pending switch timers (status `P`) of a VDR whose programme has not been running for more than 5 minutes. Calls `get_vdr_switch_timers(vdr)`. The times are those of the programme as it is in the EPG now (via `timer_epg_merge`, as for timers); if it has moved, the new start time is returned.
+
+Query parameters:
+
+| Name | Required | Description |
+|---|---|---|
+| `vdr` | yes | Name of the VDR |
+
+Response: JSON array, ascending by start:
+
+| Field | Content |
+|---|---|
+| `id` | ID of the switch timer (`switchtimers.id`), reported back in `markswitchtimer` |
+| `channel_id` | Channel ID, e.g. `S19.2E-1-1079-28006` |
+| `start_time` | Start of the programme (Unix time) |
+| `title` | Title of the programme, for the OSD message |
+
+Responses:
+- `200`: JSON array, `[]` if nothing is pending or the VDR is unknown.
+- `400`: `vdr` is missing.
+- `500`: error.
+
+### GET /extepg/markswitchtimer
+
+Reports the result of a switch timer. Calls `mark_switch_timer(vdr, id, status)`; only a pending switch timer of the reporting VDR is changed, `status_time` is set to the current time.
+
+Query parameters:
+
+| Name | Required | Description |
+|---|---|---|
+| `vdr` | yes | Name of the VDR |
+| `id` | yes | ID from `getswitchtimers` |
+| `status` | yes | `S` switched (or the channel was already on), `D` not switched (not confirmed with OK, replay running), `F` not possible (channel missing, switching failed) |
+
+Responses:
+- `200`: processed.
+- `400`: a parameter is missing or invalid.
+- `500`: database error.
 
 ## Search timers
 
