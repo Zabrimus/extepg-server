@@ -53,6 +53,22 @@ buttons of the current page are at the top. The server version is shown next to 
 - **Refresh:** The timer and search timer overviews update themselves when something changes, also through a VDR or a
   search timer run. Channel mapping, timer duplicates and VDRs have a *Refresh* button for this.
 
+## TV guide
+
+The TV guide shows the channels as rows and the programmes on a time axis. A click on a programme opens its details.
+At the top of the details dialog you can schedule recordings directly:
+
+- **VDR:** Only VDRs that handle timers can be selected, i.e. whose plugin runs with timer synchronisation (`-t`).
+  The VDR selected in the guide is preselected, otherwise the first one.
+- **Create timer** opens the [timer dialog](#adding-and-editing-timers) with channel, directory (title), date and
+  times of the programme. The VDR's margins are already included.
+- **Create search timer** is only offered for series, i.e. programmes with a season or episode, or titles that occur
+  with different short texts in the EPG. The [search timer dialog](#editing-a-search-timer) is prefilled with the title
+  (exact), the programme's channel and a duplicate check on title and season/episode if known, otherwise on title and
+  short text.
+
+Both dialogs only save with *Save*; the guide then shows the new timer.
+
 ## Timers
 
 This page shows the timers of all VDRs.

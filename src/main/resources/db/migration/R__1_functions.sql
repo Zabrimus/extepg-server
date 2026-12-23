@@ -2901,10 +2901,27 @@ CREATE OR REPLACE FUNCTION get_epg_overview_entry(p_channel_id text, p_start_tim
                              'short_text',  e.short_text,
                              'description', e.description,
                              'parental_rating', e.parental_rating,
+                             'channel_id',  e.channel_id,
+                             'season',      e.season,
+                             'episode',     e.episode,
+                             -- Serie: Staffel/Folge bekannt oder derselbe Titel mit einem anderen Untertitel im EPG
+                             'series',      e.season IS NOT NULL OR e.episode IS NOT NULL OR e.eplist_id IS NOT NULL
+                                            OR (coalesce(e.title, '') <> '' AND EXISTS (
+                                                  SELECT 1 FROM epg_merge o
+                                                   WHERE coalesce(upper(o.title), '') = coalesce(upper(e.title), '')
+                                                     AND coalesce(o.short_text, '') <> ''
+                                                     AND o.short_text IS DISTINCT FROM e.short_text)),
                              'timezone',    (SELECT tz FROM vdrs WHERE name = p_vdr))
       FROM epg_merge e
      WHERE e.channel_id = p_channel_id
        AND e.start_time = p_start_time
+$$ LANGUAGE sql STABLE;
+
+-- VDRs, die Timer verarbeiten: nur das Plugin mit Timer-Synchronisation (-t) meldet seine Vor-/Nachlaufzeiten
+CREATE OR REPLACE FUNCTION get_timer_vdrs() RETURNS text AS $$
+    SELECT coalesce(json_agg(name ORDER BY upper(name)), '[]'::json)::text
+      FROM vdrs
+     WHERE margin_start IS NOT NULL
 $$ LANGUAGE sql STABLE;
 
 CREATE OR REPLACE FUNCTION local_midnight(t bigint, tz text) RETURNS bigint AS $$
@@ -2947,6 +2964,33 @@ BEGIN
              date_part('minutes', timezone(vdrtz, to_timestamp(stop_time)));
 END;
 $$ LANGUAGE plpgsql STABLE;
+
+-- Timervorschlag für eine Sendung aus epg_merge auf einem VDR: Vor-/Nachlauf, Tag und Uhrzeiten in dessen Zeitzone
+CREATE OR REPLACE FUNCTION get_epg_timer_proposal(p_channel_id text, p_start_time bigint, p_vdr text) RETURNS text AS $$
+    SELECT json_build_object('vdr',          v.name,
+                             'channel_id',   e.channel_id,
+                             'channel_name', (SELECT vc.channel_name FROM vdr_channels vc
+                                               WHERE vc.channel_id = e.channel_id
+                                               ORDER BY vc.vdr IS DISTINCT FROM v.name LIMIT 1),
+                             'title',        e.title,
+                             'short_text',   e.short_text,
+                             'filename',     e.title,
+                             'event_id',     coalesce(e.vdr_event_id, e.xmltv_event_id),
+                             'flags',        1,
+                             'weekdays',     0,
+                             'priority',     50,
+                             'lifetime',     99,
+                             'day',          tt.day,
+                             'start',        tt.start,
+                             'stop',         tt.stop,
+                             'start_time',   tt.start_time,
+                             'stop_time',    tt.stop_time)::text
+      FROM epg_merge e
+      JOIN vdrs v ON v.name = p_vdr
+     CROSS JOIN LATERAL timer_event_times(v.id, 1, 0, e.start_time, e.stop_time, NULL) tt
+     WHERE e.channel_id = p_channel_id
+       AND e.start_time = p_start_time
+$$ LANGUAGE sql STABLE;
 
 CREATE OR REPLACE FUNCTION timer_vps_change() RETURNS trigger AS $$
 DECLARE

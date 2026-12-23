@@ -228,6 +228,42 @@ public class GuiDao {
         }
     }
 
+    /**
+     * VDRs, die Timer verarbeiten (Plugin mit Timer-Synchronisation).
+     */
+    public List<String> getTimerVdrs() {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("select get_timer_vdrs()");
+             ResultSet result = ps.executeQuery()) {
+
+            return Mapper.toStringList(result.next() ? result.getString(1) : null);
+        } catch (SQLException | RuntimeException e) {
+            Log.error("Error reading timer vdrs", e);
+            throw new LocalizedException("error.vdrs.read", e, e.getMessage());
+        }
+    }
+
+    /**
+     * Timervorschlag für eine Sendung auf einem VDR (Vor-/Nachlauf, Tag und Uhrzeiten in dessen Zeitzone), null wenn
+     * die Sendung oder der VDR nicht mehr existiert.
+     */
+    public TimerModel getEpgTimerProposal(String channelId, long startTime, String vdr) {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("select get_epg_timer_proposal(?, ?, ?)")) {
+
+            ps.setString(1, channelId);
+            ps.setLong(2, startTime);
+            ps.setString(3, vdr);
+
+            try (ResultSet result = ps.executeQuery()) {
+                return Mapper.toTimerModel(result.next() ? result.getString(1) : null);
+            }
+        } catch (SQLException | RuntimeException e) {
+            Log.error("Error reading timer proposal", e);
+            throw new LocalizedException("error.epgdata.read", e, e.getMessage());
+        }
+    }
+
     public void invalidateLookups() {
         cacheGeneration.incrementAndGet();
         lookupCache.clear();

@@ -25,6 +25,51 @@ public class EpgModel {
     @JsonProperty("parental_rating")
     private Integer parentalRating;
 
+    @JsonProperty("channel_id")
+    private String channelId;
+
+    @JsonProperty("season")
+    private Integer season;
+
+    @JsonProperty("episode")
+    private Integer episode;
+
+    // Serie oder Sendung mit mehreren Folgen (nur aus get_epg_overview_entry)
+    @JsonProperty("series")
+    private boolean series;
+
+    public String getChannelId() {
+        return channelId;
+    }
+
+    public void setChannelId(String channelId) {
+        this.channelId = channelId;
+    }
+
+    public Integer getSeason() {
+        return season;
+    }
+
+    public void setSeason(Integer season) {
+        this.season = season;
+    }
+
+    public Integer getEpisode() {
+        return episode;
+    }
+
+    public void setEpisode(Integer episode) {
+        this.episode = episode;
+    }
+
+    public boolean isSeries() {
+        return series;
+    }
+
+    public void setSeries(boolean series) {
+        this.series = series;
+    }
+
     public Integer getParentalRating() {
         return parentalRating;
     }

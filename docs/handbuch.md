@@ -56,6 +56,22 @@ Knöpfe der jeweiligen Seite. Neben dem Titel *ExtEPG* steht die Version des Ser
   durch einen VDR oder einen Suchtimer-Lauf. Bei Kanalzuordnung, Timer-Duplikaten und VDRs gibt es dafür einen
   Knopf *Aktualisieren*.
 
+## Programm
+
+Die Programmübersicht zeigt die Kanäle als Zeilen und die Sendungen auf einer Zeitachse. Ein Klick auf eine Sendung
+öffnet ihre Details. Oben im Detaildialog lassen sich direkt Aufnahmen anlegen:
+
+- **VDR:** Zur Auswahl stehen nur VDRs, die Timer verarbeiten, also deren Plugin mit Timer-Synchronisation (`-t`)
+  läuft. Vorausgewählt ist der VDR der Übersicht, sonst der erste.
+- **Timer anlegen** öffnet den [Timerdialog](#timer-anlegen-und-bearbeiten) mit Kanal, Verzeichnis (Titel), Datum und
+  Uhrzeiten der Sendung. Vor- und Nachlauf des VDR sind schon eingerechnet.
+- **Suchtimer anlegen** gibt es nur bei Serien, also bei Sendungen mit Staffel oder Folge oder mit Titeln, die im EPG
+  mit verschiedenen Kurztexten vorkommen. Der [Suchtimerdialog](#suchtimer-bearbeiten) ist vorbelegt mit dem Titel
+  (exakt), dem Kanal der Sendung und der Duplikatprüfung auf Titel und Staffel/Episode, wenn diese bekannt sind, sonst
+  auf Titel und Kurztext.
+
+Beide Dialoge speichern erst mit *Speichern*; danach zeigt die Übersicht den neuen Timer.
+
 ## Timer
 
 Die Seite zeigt die Timer aller VDRs.

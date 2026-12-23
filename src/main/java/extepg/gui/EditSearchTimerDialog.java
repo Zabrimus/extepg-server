@@ -55,14 +55,22 @@ public class EditSearchTimerDialog extends Dialog {
     private MultiSelectComboBox<String> excludeChannelGroupSelect;
 
     public EditSearchTimerDialog(GuiDao dao) {
-        this(dao, new SearchTimerModel(), true);
+        this(dao, new SearchTimerModel(), true, false);
     }
 
     public EditSearchTimerDialog(GuiDao dao, SearchTimerModel timer) {
-        this(dao, timer, false);
+        this(dao, timer, false, false);
     }
 
-    private EditSearchTimerDialog(GuiDao dao, SearchTimerModel timer, boolean isNewTimer) {
+    /**
+     * Neuer Suchtimer, vorbelegt mit den Werten aus template (alle Felder werden übernommen, auch Priorität und
+     * Lebensdauer).
+     */
+    public static EditSearchTimerDialog prefilled(GuiDao dao, SearchTimerModel template) {
+        return new EditSearchTimerDialog(dao, template, true, true);
+    }
+
+    private EditSearchTimerDialog(GuiDao dao, SearchTimerModel timer, boolean isNewTimer, boolean prefilled) {
         timerDao = dao;
         this.timer = timer;
 
@@ -76,7 +84,7 @@ public class EditSearchTimerDialog extends Dialog {
             loadedCategories = timerDao.getCategories();
             loadedVdrs = timerDao.getVdrs();
             // Gruppen in der Reihenfolge des VDR des Suchtimers (neuer Suchtimer: der vorausgewählte VDR)
-            String vdr = !isNewTimer && timer.getVdrName() != null ? timer.getVdrName()
+            String vdr = (!isNewTimer || prefilled) && timer.getVdrName() != null ? timer.getVdrName()
                     : loadedVdrs.isEmpty() ? null : loadedVdrs.getFirst();
             loadedGroups = timerDao.getChannelGroups(vdr);
             channelOrder = channelOrder(vdr, loaded);
@@ -95,7 +103,7 @@ public class EditSearchTimerDialog extends Dialog {
             return;
         }
 
-        createDialog(isNewTimer);
+        createDialog(isNewTimer, prefilled);
     }
 
     private static void reorder(List<MultiSelectComboBox<String>> selects, List<String> order) {
@@ -160,7 +168,7 @@ public class EditSearchTimerDialog extends Dialog {
         return type == SearchTimerSummary.TYPE_CONTAINS || type == SearchTimerSummary.TYPE_REGEXP ? type : SearchTimerSummary.TYPE_EXACT;
     }
 
-    private void createDialog(boolean isNewTimer) {
+    private void createDialog(boolean isNewTimer, boolean prefilled) {
         setModality(ModalityMode.STRICT);
         setCloseOnEsc(false);
         setCloseOnOutsideClick(false);
@@ -277,7 +285,7 @@ public class EditSearchTimerDialog extends Dialog {
                 .bind(SearchTimerModel::getLifetime, SearchTimerModel::setLifetime);
 
         // set all bind values
-        if (!isNewTimer) {
+        if (!isNewTimer || prefilled) {
             formBinder.readBean(timer);
         }
 

@@ -127,6 +127,14 @@ public class Mapper {
         return fromJsonList(entries, TimerDuplicateDoneModel.class);
     }
 
+    public static TimerModel toTimerModel(String timerJson) {
+        return fromJson(timerJson, TimerModel.class);
+    }
+
+    public static List<String> toStringList(String values) {
+        return fromJsonList(values, String.class);
+    }
+
     public static EpgModel toEpgModel(String epgJson) {
         return fromJson(epgJson, EpgModel.class);
     }

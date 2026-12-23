@@ -159,7 +159,7 @@ public class EpgOverviewView extends Div {
         if (epg == null) {
             Notification.show(I18n.t("epgview.gone"), 5000, Notification.Position.MIDDLE);
         } else {
-            new ShowEpgDialog(epg);
+            new ShowEpgDialog(epg, guiDao, vdr, this::refresh);
         }
     }
 
