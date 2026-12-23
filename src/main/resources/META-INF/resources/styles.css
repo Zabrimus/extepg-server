@@ -236,3 +236,299 @@ vaadin-icon.timer-epg-warning {
     margin-inline-end: 0.3em;
     color: var(--aura-red-text, red);
 }
+
+/* Programmübersicht (EpgOverviewView): je Kanal eine Zeile, Sendungen als Kästchen, Breite = Dauer */
+/* Programmübersicht: Trefferleiste (nur mit Filter) über dem scrollbaren Raster */
+.epgv-view {
+    display: flex;
+    flex-direction: column;
+}
+
+.epgv-scroller {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+}
+
+.epgv-hits {
+    flex: 0 0 auto;
+    border-bottom: 1px solid var(--vaadin-border-color);
+    background: color-mix(in srgb, var(--aura-accent-text-color) 6%, var(--vaadin-background-color));
+}
+
+.epgv-hitlist {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6em;
+    padding: 0.35em var(--vaadin-padding-s);
+    font-size: var(--aura-font-size-s);
+}
+
+.epgv-hits-head {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2em;
+    white-space: nowrap;
+    line-height: 1.9em;
+}
+
+.epgv-hits-count {
+    font-weight: 600;
+}
+
+.epgv-hits-toggle {
+    cursor: pointer;
+    color: var(--aura-accent-text-color);
+    line-height: 1.2;
+}
+
+.epgv-hits-toggle:hover {
+    text-decoration: underline;
+}
+
+.epgv-hits-collapse,
+.epgv-hits-open .epgv-hits-expand {
+    display: none;
+}
+
+.epgv-hits-open .epgv-hits-collapse {
+    display: inline;
+}
+
+/* Treffer brechen um; eingeklappt zwei Zeilen, mit dem Mausrad scrollbar, aufgeklappt bis 40 % der Höhe */
+.epgv-hits-chips {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3em 0.4em;
+    max-height: 4em;
+    overflow-y: auto;
+    white-space: nowrap;
+}
+
+.epgv-hits-open .epgv-hits-chips {
+    max-height: 40vh;
+}
+
+.epgv-hits-more {
+    color: var(--vaadin-text-color-secondary);
+}
+
+.epgv-chip {
+    flex: 0 1 auto;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    padding: 0.15em 0.55em;
+    border-radius: var(--vaadin-radius-m);
+    border: 1px solid color-mix(in srgb, var(--aura-accent-text-color) 50%, transparent);
+    background: var(--vaadin-background-color);
+}
+
+.epgv-chip:hover {
+    border-color: var(--aura-accent-text-color);
+}
+
+/* Treffer, der im Zeitfenster zu sehen ist */
+.epgv-chip-in {
+    background: color-mix(in srgb, var(--aura-accent-text-color) 18%, var(--vaadin-background-color));
+}
+
+.epgv-chip-ch {
+    color: var(--vaadin-text-color-secondary);
+}
+
+.epgv {
+    --epgv-ch: 11em;
+    --epgv-row-height: 3.2em;
+    position: relative;
+    min-width: 60em;
+    font-size: var(--aura-font-size-s);
+}
+
+.epgv-row {
+    display: flex;
+    border-bottom: 1px solid var(--vaadin-border-color-secondary);
+}
+
+.epgv-ch {
+    flex: 0 0 var(--epgv-ch);
+    box-sizing: border-box;
+    padding: 0 var(--vaadin-padding-s);
+    line-height: var(--epgv-row-height);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--vaadin-background-color);
+    border-right: 1px solid var(--vaadin-border-color-secondary);
+}
+
+.epgv-tl {
+    position: relative;
+    flex: 1 1 auto;
+    height: var(--epgv-row-height);
+    /* Linie je halbe Stunde */
+    background: repeating-linear-gradient(to right,
+        var(--vaadin-border-color-secondary) 0 1px,
+        transparent 1px calc(100% / var(--epgv-slots)));
+}
+
+.epgv-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--vaadin-background-color);
+    border-bottom: 1px solid var(--vaadin-border-color);
+}
+
+.epgv-head .epgv-ch,
+.epgv-head .epgv-tl {
+    height: 2em;
+    line-height: 2em;
+}
+
+.epgv-head .epgv-ch {
+    font-weight: normal;
+    color: var(--vaadin-text-color-secondary);
+}
+
+.epgv-tick {
+    position: absolute;
+    top: 0;
+    padding-left: 0.3em;
+    color: var(--vaadin-text-color-secondary);
+}
+
+.epgv-tick.epgv-hour {
+    font-weight: 600;
+    color: var(--vaadin-text-color);
+}
+
+.epgv-ev {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    box-sizing: border-box;
+    padding: 0.15em 0.35em;
+    overflow: hidden;
+    cursor: pointer;
+    border-radius: var(--vaadin-radius-s);
+    border: 1px solid var(--vaadin-border-color-secondary);
+    background: var(--vaadin-background-container);
+    line-height: 1.3;
+}
+
+.epgv-ev:hover {
+    border-color: var(--vaadin-border-color);
+    background: var(--vaadin-background-container-strong);
+}
+
+.epgv-line,
+.epgv-short {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.epgv-time {
+    color: var(--vaadin-text-color-secondary);
+}
+
+.epgv-title {
+    font-weight: 600;
+}
+
+.epgv-short {
+    color: var(--vaadin-text-color-secondary);
+}
+
+/* begann vor dem Zeitfenster */
+.epgv-cont {
+    border-left-style: dashed;
+}
+
+/* läuft gerade */
+.epgv-run {
+    border-color: var(--aura-accent-text-color);
+    background: color-mix(in srgb, var(--aura-accent-text-color) 12%, var(--vaadin-background-color));
+}
+
+.epgv-past {
+    opacity: 0.6;
+}
+
+/* passt nicht zum Filter */
+.epgv-dim {
+    opacity: 0.25;
+}
+
+/* passt zum Filter: kräftig hervorgehoben */
+.epgv-filtered .epgv-hit {
+    border: 2px solid var(--aura-accent-text-color);
+    background: color-mix(in srgb, var(--aura-accent-text-color) 22%, var(--vaadin-background-color));
+    box-shadow: 0 1px 4px color-mix(in srgb, var(--aura-accent-text-color) 35%, transparent);
+    z-index: 1;
+}
+
+/* nach einem Sprung zum Treffer */
+.epgv-flash {
+    outline: 2px dashed var(--aura-accent-text-color);
+    outline-offset: 1px;
+    animation: epgv-flash 0.7s ease-in-out 4;
+}
+
+@keyframes epgv-flash {
+    50% {
+        box-shadow: 0 0 0 5px color-mix(in srgb, var(--aura-accent-text-color) 55%, transparent);
+    }
+}
+
+.epgv-now {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--epgv-ch) + (100% - var(--epgv-ch)) * var(--epgv-pos));
+    width: 2px;
+    background: var(--aura-red-text, red);
+    z-index: 1;
+    pointer-events: none;
+}
+
+.epgv-empty {
+    padding: var(--vaadin-padding-m);
+    color: var(--vaadin-text-color-secondary);
+}
+
+/* Timer: roter Punkt vor der Zeit, Rand in der Timerfarbe; inaktiv nur als Ring */
+.epgv-rec {
+    display: inline-block;
+    width: 0.6em;
+    height: 0.6em;
+    margin-inline-end: 0.3em;
+    border-radius: 50%;
+    background: var(--aura-red-text, red);
+    vertical-align: 0.05em;
+}
+
+.epgv-timer {
+    border-color: var(--aura-red-text, red);
+}
+
+.epgv-timer-off .epgv-rec {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--aura-red-text, red);
+}
+
+.epgv-stars {
+    color: var(--aura-orange-text, orange);
+    font-weight: 600;
+}

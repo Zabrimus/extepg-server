@@ -19,7 +19,7 @@ public class ShowEpgDialog extends Dialog {
                 <div>
                     <div class="epg_header_title">%s</div>
                     <div class="epg_header_shorttext">%s</div>
-                    <div class="epg_header_time">%s %s - %s</div>
+                    <div class="epg_header_time">%s %s - %s%s</div>
                 </div>
             </div>
             """;
@@ -83,7 +83,8 @@ public class ShowEpgDialog extends Dialog {
                 escapeHtml(epg.getShortText()),
                 formattedStartDate,
                 formattedStartTime,
-                formattedStopTime);
+                formattedStopTime,
+                epg.getParentalRating() == null ? "" : " · " + escapeHtml(I18n.t("epg.fsk", epg.getParentalRating())));
 
         String body = String.format(bodyTemplate, escapeHtml(epg.getDescription()).replaceAll("\\n", "<br/>"));
 
