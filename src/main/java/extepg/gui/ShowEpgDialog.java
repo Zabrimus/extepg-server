@@ -10,7 +10,9 @@ import com.vaadin.flow.component.notification.Notification;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
+import extepg.VDRTrigger;
 import extepg.dao.GuiDao;
+import jakarta.enterprise.inject.spi.CDI;
 import extepg.model.EpgActionVdr;
 import extepg.model.EpgModel;
 import extepg.model.SearchTimerModel;
@@ -140,6 +142,7 @@ public class ShowEpgDialog extends Dialog {
         try {
             if (vdr.switchTimerId() != null) {
                 dao.deleteSwitchTimers(List.of(vdr.switchTimerId()));
+                triggerSwitchTimers(vdr.name());
                 Notification.show(I18n.t("epg.switch.deleted"));
                 return new EpgActionVdr(vdr.name(), vdr.timers(), vdr.switchTimers(), null);
             }
@@ -149,12 +152,18 @@ public class ShowEpgDialog extends Dialog {
                 Notification.show(I18n.t("epg.switch.notpossible"), 5000, Notification.Position.MIDDLE);
                 return null;
             }
+            triggerSwitchTimers(vdr.name());
             Notification.show(I18n.t("epg.switch.created", vdr.name()));
             return new EpgActionVdr(vdr.name(), vdr.timers(), vdr.switchTimers(), id);
         } catch (IllegalStateException e) {
             I18n.showError(e);
             return null;
         }
+    }
+
+    // der VDR holt seine Umschalttimer sofort ab, statt erst beim nächsten Abruf (alle 30 Sekunden)
+    private static void triggerSwitchTimers(String vdr) {
+        CDI.current().select(VDRTrigger.class).get().triggerSwitchTimers(List.of(vdr));
     }
 
     private static void createTimer(EpgModel epg, GuiDao dao, String vdr, Runnable onChange) {

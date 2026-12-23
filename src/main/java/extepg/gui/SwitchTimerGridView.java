@@ -13,6 +13,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.data.provider.ListDataProvider;
 import com.vaadin.flow.router.Route;
+import extepg.VDRTrigger;
 import extepg.dao.GuiDao;
 import extepg.model.SwitchTimerModel;
 import jakarta.enterprise.inject.spi.CDI;
@@ -160,6 +161,8 @@ public class SwitchTimerGridView extends Div {
 
         try {
             guiDao.deleteSwitchTimers(ids);
+            CDI.current().select(VDRTrigger.class).get().triggerSwitchTimers(
+                    selected.stream().map(SwitchTimerModel::vdrName).collect(Collectors.toSet()));
         } catch (IllegalStateException e) {
             I18n.showError(e);
             return;

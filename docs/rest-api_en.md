@@ -429,7 +429,7 @@ Responses:
 
 ## Switch timers
 
-Switch timers are created in the GUI (details dialog of the TV guide) and stored in `switchtimers`. The plugin with option `-s` fetches the pending ones every 30 seconds, asks on the OSD 60 seconds before the start whether to switch (right away for a running programme), and reports the result.
+Switch timers are created in the GUI (details dialog of the TV guide) and stored in `switchtimers`. The plugin with option `-s` fetches the pending ones every 30 seconds, right away after one is created or deleted in the GUI (`GET /trigger?name=switchtimers`), asks on the OSD 60 seconds before the start whether to switch (right away for a running programme), and reports the result.
 
 ### GET /extepg/getswitchtimers
 
@@ -648,6 +648,7 @@ Responses:
 | Call | Triggered by | Effect in the plugin | Plugin's response |
 |---|---|---|---|
 | `GET /trigger?name=epgcache` | job `triggerEpgCache` (`VDRTrigger`) for all VDRs, in parallel | reloads `getepgcache` and waits for it up to 4 seconds | `200` if the cache was replaced within that time; `202` if loading continues in the background; `502` if loading failed |
+| `GET /trigger?name=switchtimers` | creating or deleting a switch timer in the GUI (`VDRTrigger.triggerSwitchTimers`), only to VDRs with `switch_timers`, in the background | fetches `getswitchtimers` right away instead of with the next fetch (every 30 seconds); for a running programme it thus asks on the OSD at once | `200`; `404` for a plugin without `-s` or an older plugin without this trigger; it then fetches the list with its next fetch as before |
 | `POST /triggerpost?name=epgupdate` | `collectedepg`, with the four lists as JSON body | applies the lists to the VDR's EPG | `200`; `503` while another EPG operation is running; `400` for invalid JSON |
 
 Logging:

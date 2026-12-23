@@ -429,7 +429,7 @@ Antworten:
 
 ## Umschalttimer
 
-Umschalttimer werden in der GUI angelegt (Detaildialog der Programmübersicht) und in `switchtimers` gespeichert. Das Plugin mit Option `-s` holt die wartenden alle 30 Sekunden ab, fragt 60 Sekunden vor Beginn im OSD, ob es umschalten soll (bei einer laufenden Sendung sofort), und meldet das Ergebnis.
+Umschalttimer werden in der GUI angelegt (Detaildialog der Programmübersicht) und in `switchtimers` gespeichert. Das Plugin mit Option `-s` holt die wartenden alle 30 Sekunden ab, nach dem Anlegen oder Löschen in der GUI sofort (`GET /trigger?name=switchtimers`), fragt 60 Sekunden vor Beginn im OSD, ob es umschalten soll (bei einer laufenden Sendung sofort), und meldet das Ergebnis.
 
 ### GET /extepg/getswitchtimers
 
@@ -648,6 +648,7 @@ Antworten:
 | Aufruf | Auslöser | Wirkung im Plugin | Antwort des Plugins |
 |---|---|---|---|
 | `GET /trigger?name=epgcache` | Job `triggerEpgCache` (`VDRTrigger`) für alle VDRs, parallel | lädt `getepgcache` neu und wartet darauf bis zu 4 Sekunden | `200`, wenn der Cache in dieser Zeit ersetzt wurde; `202`, wenn das Laden im Hintergrund weiterläuft; `502`, wenn das Laden fehlschlug |
+| `GET /trigger?name=switchtimers` | Anlegen oder Löschen eines Umschalttimers in der GUI (`VDRTrigger.triggerSwitchTimers`), nur an VDRs mit `switch_timers`, im Hintergrund | holt `getswitchtimers` sofort ab statt beim nächsten Abruf (alle 30 Sekunden); bei einer laufenden Sendung fragt es damit gleich im OSD | `200`; `404` bei einem Plugin ohne `-s` oder einem älteren Plugin ohne diesen Trigger; dann holt es die Liste wie bisher beim nächsten Abruf |
 | `POST /triggerpost?name=epgupdate` | `collectedepg`, mit den vier Listen als JSON-Body | wendet die Listen auf das EPG des VDR an | `200`; `503` wenn gerade eine andere EPG-Operation läuft; `400` bei ungültigem JSON |
 
 Logging:
