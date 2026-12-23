@@ -43,7 +43,7 @@ dependencies {
 }
 
 group = 'extepg'
-version = '0.7.2'
+version = '0.8'
 
 // Quarkus 3.40: quarkusGenerateAppModel kennt die Projektversion nicht als Eingabe und bleibt nach einer
 // Versionsänderung UP-TO-DATE. Dann übernimmt quarkus.application.version (GUI, Manifest) die alte Version.
