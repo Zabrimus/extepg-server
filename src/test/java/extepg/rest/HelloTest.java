@@ -44,4 +44,20 @@ class HelloTest {
         assertNull(Hello.macAddress("01:00:5e:00:00:01"));
         assertNull(Hello.macAddress("ff:ff:ff:ff:ff:ff"));
     }
+
+    @Test
+    void wolStateAcceptsKnownValues() {
+        assertEquals("on", Hello.wolState("on"));
+        assertEquals("off", Hello.wolState("off"));
+        assertEquals("unsupported", Hello.wolState("unsupported"));
+        assertEquals("on", Hello.wolState(" ON "));
+    }
+
+    @Test
+    void wolStateDiscardsMissingOrUnknownValues() {
+        assertNull(Hello.wolState(null));
+        assertNull(Hello.wolState(""));
+        assertNull(Hello.wolState("g"));
+        assertNull(Hello.wolState("enabled"));
+    }
 }

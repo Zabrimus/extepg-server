@@ -25,6 +25,10 @@ Bestehende Installationen wurden mit den einzelnen Migrationen aufgebaut und wer
 - `V18__vdr_plugin_version.sql`: Spalte `vdrs.plugin_version` für die Plugin-Version aus `hello`
 - `V19__vdr_mac.sql`: Spalte `vdrs.mac` für die MAC-Adresse aus `hello` (Wake-on-LAN)
 - `V20__vdr_wol.sql`: Spalten `vdrs.wol_*` für den letzten Weckversuch per Wake-on-LAN
+- `V21__eplists_norm_index.sql`: Index für die Suche in den Episodenlisten über normierte Titel
+- `V22__epg_merge_description_hash.sql`: Spalte `epg_merge.description_hash`, damit `merge` unveränderte Beschreibungen nicht neu zusammensetzt
+- `V23__timers_event_title.sql`: Spalte `timers.event_title`, damit Suchtimer eine verschobene Sendung am Titel wiederfinden
+- `V24__vdr_wol_state.sql`: Spalte `vdrs.wol_state` für den Wake-on-LAN-Zustand der Netzwerkkarte aus `hello`
 
 Die Tabellen liegen im Schema aus `DB_SCHEMA` und haben kein Präfix. Zeitangaben vom Typ `bigint` (`start_time`, `stop_time`, `last_seen` usw.) sind Unix-Zeitstempel in Sekunden.
 
@@ -228,6 +232,7 @@ Registrierte VDRs. Eindeutig über `name`.
 | `wol_timers` | Anzahl der neuen Timer (Status `A`) beim letzten Weckversuch, `NULL` bei manuellem Wecken aus der Oberfläche |
 | `wol_error` | Fehlermeldung des letzten Weckversuchs, `NULL` = Paket gesendet |
 | `wol_timer_id` | höchste `timers.id`, für die erfolgreich geweckt wurde. Erst ein Timer mit höherer `id` weckt erneut, auch nach einem Neustart des Servers |
+| `wol_state` | Wake-on-LAN an der Netzwerkkarte des VDR laut `hello`: `on`, `off` (Karte kann es, ist aber ausgeschaltet), `unsupported`; `NULL` = unbekannt (älteres Plugin, nicht ermittelbar). Nur für die Anzeige, das Wecken hängt nicht davon ab |
 
 ### timers
 

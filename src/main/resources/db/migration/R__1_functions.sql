@@ -1986,14 +1986,18 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- V18: Plugin-Version als 5. Parameter, V19: MAC-Adresse als 6. Die älteren Fassungen müssen weg, sonst wäre ein
--- Aufruf mit 4 bzw. 5 Argumenten mehrdeutig
+-- V18: Plugin-Version als 5. Parameter, V19: MAC-Adresse als 6., V24: Wake-on-LAN-Zustand als 7. Die älteren
+-- Fassungen müssen weg, sonst wäre ein Aufruf mit 4 bis 6 Argumenten mehrdeutig
 DROP PROCEDURE IF EXISTS update_vdr(text, text, text, text);
 DROP PROCEDURE IF EXISTS update_vdr(text, text, text, text, text);
+DROP PROCEDURE IF EXISTS update_vdr(text, text, text, text, text, text);
 -- pv: Version des Plugins, NULL bei älteren Plugins ohne Versionsangabe
 -- m:  MAC-Adresse (aa:bb:cc:dd:ee:ff), NULL bei älteren Plugins oder wenn das Plugin sie nicht ermitteln konnte.
 --     NULL überschreibt eine bekannte MAC nicht, damit ein vorübergehender Fehler im Plugin sie nicht löscht.
-CREATE OR REPLACE PROCEDURE update_vdr(n text, h text, p text, t text, pv text DEFAULT NULL, m text DEFAULT NULL)  AS $$
+-- w:  Wake-on-LAN an der Netzwerkkarte des VDR ('on', 'off', 'unsupported'), NULL = unbekannt. Wird immer
+--     übernommen, weil das Plugin den aktuellen Zustand meldet.
+CREATE OR REPLACE PROCEDURE update_vdr(n text, h text, p text, t text, pv text DEFAULT NULL, m text DEFAULT NULL,
+                                       w text DEFAULT NULL)  AS $$
 BEGIN
     -- der VDR meldet sich alle 20 Sekunden: last_seen nur alle 5 Minuten fortschreiben. Erst ändern, nur für
     -- einen neuen VDR einfügen (ON CONFLICT DO UPDATE würde die Zeile bei jeder Meldung sperren und damit schreiben).
@@ -2003,16 +2007,17 @@ BEGIN
            port = p,
            tz   = t,
            plugin_version = pv,
-           mac  = coalesce(m, mac)
+           mac  = coalesce(m, mac),
+           wol_state = w
      WHERE name = n
-       AND ((host, port, tz, plugin_version) IS DISTINCT FROM (h, p, t, pv)
+       AND ((host, port, tz, plugin_version, wol_state) IS DISTINCT FROM (h, p, t, pv, w)
             OR (m IS NOT NULL AND mac IS DISTINCT FROM m)
             OR last_seen < extract(epoch from now()) - 300);
 
     -- vorher prüfen: ein INSERT ... ON CONFLICT holt auch bei vorhandenem VDR eine neue id aus der Sequenz
     IF NOT FOUND AND NOT EXISTS (SELECT 1 FROM vdrs WHERE name = n) THEN
-        INSERT INTO vdrs (name, host, port, tz, last_seen, plugin_version, mac)
-        VALUES (n, h, p, t, extract(epoch from now()), pv, m)
+        INSERT INTO vdrs (name, host, port, tz, last_seen, plugin_version, mac, wol_state)
+        VALUES (n, h, p, t, extract(epoch from now()), pv, m, w)
         ON CONFLICT (name) DO NOTHING;
     END IF;
 END;

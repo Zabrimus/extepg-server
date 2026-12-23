@@ -155,30 +155,49 @@ public class VdrGridView extends Div {
         }
     }
 
-    // Wake-on-LAN: ausgeschaltet / keine MAC / bereit / letzter Weckversuch (vdrs.wol_*)
+    // Wake-on-LAN: ausgeschaltet / keine MAC / bereit / letzter Weckversuch (vdrs.wol_*), dazu ein Hinweis, wenn das
+    // Plugin WOL an der Netzwerkkarte als aus oder nicht unterstützt meldet (vdrs.wol_state)
     private String formatWol(VdrInfoModel vdr) {
         if (vdr.mac() == null) {
             return I18n.t("vdrs.wol.nomac");
         }
+
+        String text;
         // ein Weckversuch (automatisch oder manuell) steht auch da, wenn das automatische Wecken aus ist
         if (vdr.wolAttemptAt() != null) {
             String time = shortTimeFormat.format(Instant.ofEpochSecond(vdr.wolAttemptAt()).atZone(zone(vdr)));
             String detail = vdr.wolTimers() != null
                     ? I18n.t("vdrs.wol.timers", vdr.wolTimers())
                     : I18n.t("vdrs.wol.manual");
-            return I18n.t(vdr.wolError() == null ? "vdrs.wol.woken" : "vdrs.wol.failed", time, detail);
+            text = I18n.t(vdr.wolError() == null ? "vdrs.wol.woken" : "vdrs.wol.failed", time, detail);
+        } else {
+            text = I18n.t(wakeOnLan.isEnabled() ? "vdrs.wol.ready" : "vdrs.wol.disabled");
         }
-        return I18n.t(wakeOnLan.isEnabled() ? "vdrs.wol.ready" : "vdrs.wol.disabled");
+
+        String card = cardState(vdr);
+        return card == null ? text : I18n.t("vdrs.wol.withcard", text, I18n.t(card));
+    }
+
+    // Schlüssel für den Hinweis zur Netzwerkkarte, null wenn sie wecken kann oder der Zustand unbekannt ist
+    private static String cardState(VdrInfoModel vdr) {
+        if ("off".equals(vdr.wolState())) {
+            return "vdrs.wol.card.off";
+        }
+        if ("unsupported".equals(vdr.wolState())) {
+            return "vdrs.wol.card.unsupported";
+        }
+        return null;
     }
 
     private String wolTooltip(VdrInfoModel vdr) {
         if (vdr.mac() == null) {
             return I18n.t("vdrs.wol.nomac.tooltip");
         }
-        if (vdr.wolError() != null) {
-            return vdr.wolError();
-        }
-        return I18n.t(wakeOnLan.isEnabled() ? "vdrs.wol.ready.tooltip" : "vdrs.wol.disabled.tooltip");
+
+        String tooltip = vdr.wolError() != null ? vdr.wolError()
+                : I18n.t(wakeOnLan.isEnabled() ? "vdrs.wol.ready.tooltip" : "vdrs.wol.disabled.tooltip");
+        String card = cardState(vdr);
+        return card == null ? tooltip : I18n.t(card + ".tooltip") + " " + tooltip;
     }
 
     private Button wakeButton(VdrInfoModel vdr) {

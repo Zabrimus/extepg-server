@@ -234,6 +234,7 @@ erDiagram
         integer wol_timers
         text wol_error
         integer wol_timer_id
+        text wol_state
     }
 
     timers {

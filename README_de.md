@@ -88,7 +88,7 @@ Diese Datei enthält die Konfiguration für die PostgreSQL-Datenbank und den int
 | `grabber.sample1.waittime` | Wartezeit in Stunden, default 24, mindestens 6 |
 | `grabber.debug` | `enabled`: letzte Eingabe der internen Grabber in `debug_grabber_xml` speichern (Fehlersuche), default disabled |
 | `eplist.waittime` | Prüfintervall für eplists.de in Tagen, default 7, mindestens 3 |
-| `wol` | `enabled`: VDRs per Wake-on-LAN wecken, wenn für sie neue Timer angelegt wurden (in der Oberfläche oder von einem Suchtimer), default disabled. Voraussetzung: das Plugin meldet die MAC-Adresse (ab Plugin 0.5), Server und VDR im selben Netzsegment, WOL im BIOS und an der Netzwerkkarte des VDR eingeschaltet (`ethtool -s <if> wol g`) |
+| `wol` | `enabled`: VDRs per Wake-on-LAN wecken, wenn für sie neue Timer angelegt wurden (in der Oberfläche oder von einem Suchtimer), default disabled. Voraussetzung: das Plugin meldet die MAC-Adresse (ab Plugin 0.5), Server und VDR im selben Netzsegment, WOL im BIOS und an der Netzwerkkarte des VDR eingeschaltet (`ethtool -s <if> wol g`). Das Plugin (ab 0.7) meldet, ob WOL an der Karte eingeschaltet ist, die VDR-Liste zeigt sonst einen Hinweis |
 | `wol.broadcast` | Zieladresse der Magic Packets, default `255.255.255.255`. Bei mehreren Netzen die Broadcast-Adresse des VDR-Netzes, z. B. `192.168.178.255` |
 | `wol.port` | UDP-Port der Magic Packets, default 9 |
 

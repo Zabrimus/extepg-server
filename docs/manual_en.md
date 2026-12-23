@@ -323,7 +323,7 @@ All VDRs that have registered with the server at least once.
 | Last seen | last registration, in the VDR's time zone. The server updates it only every 5 minutes |
 | Plugin version | version of `vdr-plugin-extepg`. *unknown (older plugin)*: the plugin does not send its version yet |
 | MAC address | network interface the VDR uses to reach the server (or set with `--mac` in the plugin); basis for Wake-on-LAN. *-*: none reported yet, e.g. with older plugins |
-| Wake-on-LAN | *disabled*: `wol` not enabled. *no MAC*: cannot be woken. *ready*: will be woken with the next new timer. *woken* or *failed* with time and number of new timers or *manual*: last wake attempt; on failure the tooltip shows the message, the attempt is repeated with the next timer event |
+| Wake-on-LAN | *disabled*: `wol` not enabled. *no MAC*: cannot be woken. *ready*: will be woken with the next new timer. *woken* or *failed* with time and number of new timers or *manual*: last wake attempt; on failure the tooltip shows the message, the attempt is repeated with the next timer event. Followed by *card: WOL off* or *card: no WOL* if the plugin (0.7 or later) reports Wake-on-LAN on the network card as disabled or not supported; the server still sends packets, in case WOL is only enabled on shutdown |
 | Action | *Wake* sends a magic packet immediately, regardless of new timers and even if `wol` is not enabled. Only with a known MAC address. The trash can removes the VDR, see below |
 | Address | host and port of the HTTP server in the plugin, used by the server to reach the VDR |
 | Time zone | time zone of the VDR |

@@ -45,7 +45,7 @@ An OpenAPI description is available at `/q/openapi` (YAML, `?format=json` for JS
 
 ### GET /extepg/hello
 
-A VDR registers with the server or updates its data. The plugin calls this endpoint regularly: every 10 minutes from the channel or hello thread, after a failure already after 30 seconds, and additionally before each timer sync (every 20 seconds). The plugin sends channels, timers and `collectedepg` only after a successful `hello`. It calls the procedure `update_vdr(name, host, port, tz, plugin_version, mac)`, which creates or updates the entry in `vdrs` and sets `last_seen` to the current time.
+A VDR registers with the server or updates its data. The plugin calls this endpoint regularly: every 10 minutes from the channel or hello thread, after a failure already after 30 seconds, and additionally before each timer sync (every 20 seconds). The plugin sends channels, timers and `collectedepg` only after a successful `hello`. It calls the procedure `update_vdr(name, host, port, tz, plugin_version, mac, wol_state)`, which creates or updates the entry in `vdrs` and sets `last_seen` to the current time.
 
 Query parameters:
 
@@ -57,6 +57,7 @@ Query parameters:
 | `tz` | yes | Time zone of the VDR as IANA ID, e.g. `Europe/Berlin`. Offsets such as `+01:00` or `UTC+1` are rejected. Needed for the dates in `gettimerupdates` and the time filters of the search timers |
 | `version` | no | Plugin version, stored in `vdrs.plugin_version` and shown in the GUI under *VDRs*. Allowed are `[A-Za-z0-9._+~-]`, at most 32 characters; an invalid value is discarded (the registration still succeeds). Older plugins do not send it |
 | `mac` | no | MAC address of the VDR for Wake-on-LAN, e.g. `00:1a:2b:3c:4d:5e` (also with `-` and in upper case; stored as `aa:bb:cc:dd:ee:ff`) in `vdrs.mac`. Invalid values, `00:00:00:00:00:00` and multicast addresses are discarded (the registration still succeeds). If missing, a known MAC is kept. Older plugins do not send it |
+| `wol` | no | Wake-on-LAN on the network card with this MAC: `on`, `off` (the card supports it but it is disabled) or `unsupported`, in `vdrs.wol_state`. The plugin reads it like `ethtool <if>`, or without root rights from `/sys/class/net/<if>/device/power/wakeup`. Other values are discarded; if missing, the state is unknown (`NULL`). Older plugins do not send it |
 
 Responses:
 - `200`: stored.

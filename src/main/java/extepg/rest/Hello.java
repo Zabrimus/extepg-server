@@ -67,11 +67,28 @@ public class Hello {
         return normalized;
     }
 
+    /**
+     * Wake-on-LAN an der Netzwerkkarte des VDR, wie das Plugin ihn ermittelt: "on", "off" oder "unsupported". Andere
+     * Werte werden verworfen (unbekannt); ältere Plugins schicken keinen.
+     */
+    static String wolState(String wol) {
+        if (wol == null || wol.isBlank()) {
+            return null;
+        }
+        String state = wol.trim().toLowerCase(Locale.ROOT);
+        if (!state.equals("on") && !state.equals("off") && !state.equals("unsupported")) {
+            Log.warnf("ignored invalid Wake-on-LAN state in hello: %s", wol);
+            return null;
+        }
+        return state;
+    }
+
     @GET
     @RunOnVirtualThread
     public RestResponse<Void> getHello(@RestQuery String machineName, @RestQuery String host, @RestQuery String port,
-                                       @RestQuery String tz, @RestQuery String version, @RestQuery String mac) {
-        Log.tracef("received hello from %s,%s:%s,%s,%s,%s", machineName, host, port, tz, version, mac);
+                                       @RestQuery String tz, @RestQuery String version, @RestQuery String mac,
+                                       @RestQuery String wol) {
+        Log.tracef("received hello from %s,%s:%s,%s,%s,%s,%s", machineName, host, port, tz, version, mac, wol);
 
         if (machineName == null || machineName.isBlank()) {
             Log.warn("rejected hello without machineName");
@@ -90,13 +107,15 @@ public class Hello {
 
         String pluginVersion = pluginVersion(version);
         String macAddress = macAddress(mac);
-        return db.callForResponse("update_vdr", "call update_vdr(?,?,?,?,?,?)", false, cs -> {
+        String wolState = wolState(wol);
+        return db.callForResponse("update_vdr", "call update_vdr(?,?,?,?,?,?,?)", false, cs -> {
             cs.setString(1, machineName);
             cs.setString(2, host);
             cs.setString(3, port);
             cs.setString(4, tz);
             cs.setString(5, pluginVersion);
             cs.setString(6, macAddress);
+            cs.setString(7, wolState);
         });
     }
 }
