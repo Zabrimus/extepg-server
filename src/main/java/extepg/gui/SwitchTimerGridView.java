@@ -109,14 +109,14 @@ public class SwitchTimerGridView extends Div {
         add(layout);
     }
 
-    // P wartet; eine wartende Sendung, die schon läuft, hat das Plugin verpasst (VDR aus oder ohne Option -s)
+    // P wartet; eine wartende Sendung, die schon zu Ende ist, hat das Plugin verpasst (VDR aus oder ohne Option -s)
     private static String statusKey(SwitchTimerModel m) {
         String status = m.status() == null ? "" : m.status().trim();
         return switch (status) {
             case "S" -> "switched";
             case "D" -> "declined";
             case "F" -> "failed";
-            default -> m.startTime() + 300 < Instant.now().getEpochSecond() ? "missed" : "pending";
+            default -> Math.max(m.startTime() + 300, m.stopTime()) < Instant.now().getEpochSecond() ? "missed" : "pending";
         };
     }
 

@@ -89,7 +89,9 @@ public class ShowEpgDialog extends Dialog {
         searchTimerButton.setVisible(epg.isSeries());
 
         Button switchButton = new Button();
-        boolean started = epg.getStartTime() <= Instant.now().getEpochSecond();
+        // auch zu einer laufenden Sendung lässt sich umschalten, nur nicht zu einer beendeten
+        long end = epg.getStopTime() != null ? epg.getStopTime() : epg.getStartTime();
+        boolean ended = end <= Instant.now().getEpochSecond();
 
         Runnable updateButtons = () -> {
             EpgActionVdr vdr = actionVdrs.get(vdrSelect.getValue());
@@ -99,9 +101,9 @@ public class ShowEpgDialog extends Dialog {
 
             boolean exists = vdr != null && vdr.switchTimerId() != null;
             switchButton.setText(I18n.t(exists ? "epg.switch.delete" : "epg.switch.create"));
-            switchButton.setEnabled(vdr != null && vdr.switchTimers() && (exists || !started));
+            switchButton.setEnabled(vdr != null && vdr.switchTimers() && (exists || !ended));
             switchButton.setTooltipText(I18n.t(vdr != null && !vdr.switchTimers() ? "epg.switch.unsupported"
-                    : exists ? "epg.switch.delete.tip" : started ? "epg.switch.started" : "epg.switch.create.tip"));
+                    : exists ? "epg.switch.delete.tip" : ended ? "epg.switch.ended" : "epg.switch.create.tip"));
         };
 
         switchButton.addClickListener(e -> {

@@ -69,8 +69,8 @@ At the top of the details dialog you can schedule recordings and switch timers d
   short text.
 
 - **Switch** creates a [switch timer](#switch-timers) right away: the VDR asks on its OSD 60 seconds before the start
-  whether to switch to the programme. If there already is one, the button reads *Delete switch*. It is disabled for
-  programmes that have already started.
+  whether to switch to the programme, right away for a running programme. If there already is one, the button reads
+  *Delete switch*. It is disabled for programmes that have already ended.
 
 The timer and search timer dialogs only save with *Save*; the guide then shows the new timer. Programmes with a pending
 switch timer carry a blue ⇄.
@@ -329,7 +329,9 @@ with *Switch*. They need the plugin version 0.8 or later with option `-s`.
 
 60 seconds before the start the VDR shows on its OSD e.g. "Tatort at 20:15 on Das Erste HD - OK to switch". *OK*
 switches; without a key press it stays on its channel. During a replay only a note is shown. If the VDR is already on
-the channel, it does not ask. If the programme moves in the EPG, it asks at the new time.
+the channel, it does not ask. If the programme moves in the EPG, it asks at the new time. For a programme that is
+already running it asks right away ("Tatort is running on Das Erste HD - OK to switch"); this also applies if the VDR
+is only switched on during the programme.
 
 The overview shows all switch timers with their result:
 
@@ -339,7 +341,7 @@ The overview shows all switch timers with their result:
 | switched | Confirmed with *OK*, or the channel was already on |
 | not switched | Not confirmed, or a recording was being played back |
 | not possible | The channel is missing on the VDR, or switching failed (e.g. no free tuner) |
-| missed | The programme has been running for more than 5 minutes without a report from the VDR (switched off or plugin without `-s`) |
+| missed | The programme has ended without a report from the VDR (switched off or plugin without `-s`) |
 
 *Delete selected* removes switch timers; the server deletes them itself one week after the programme has ended.
 

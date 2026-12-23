@@ -429,11 +429,11 @@ Responses:
 
 ## Switch timers
 
-Switch timers are created in the GUI (details dialog of the TV guide) and stored in `switchtimers`. The plugin with option `-s` fetches the pending ones every 30 seconds, asks on the OSD 60 seconds before the start whether to switch, and reports the result.
+Switch timers are created in the GUI (details dialog of the TV guide) and stored in `switchtimers`. The plugin with option `-s` fetches the pending ones every 30 seconds, asks on the OSD 60 seconds before the start whether to switch (right away for a running programme), and reports the result.
 
 ### GET /extepg/getswitchtimers
 
-Returns the pending switch timers (status `P`) of a VDR whose programme has not been running for more than 5 minutes. Calls `get_vdr_switch_timers(vdr)`. The times are those of the programme as it is in the EPG now (via `timer_epg_merge`, as for timers); if it has moved, the new start time is returned.
+Returns the pending switch timers (status `P`) of a VDR whose programme has not ended yet (at least until 5 minutes after the start). Calls `get_vdr_switch_timers(vdr)`. The times are those of the programme as it is in the EPG now (via `timer_epg_merge`, as for timers); if it has moved, the new start time is returned.
 
 Query parameters:
 
@@ -448,6 +448,7 @@ Response: JSON array, ascending by start:
 | `id` | ID of the switch timer (`switchtimers.id`), reported back in `markswitchtimer` |
 | `channel_id` | Channel ID, e.g. `S19.2E-1-1079-28006` |
 | `start_time` | Start of the programme (Unix time) |
+| `stop_time` | End of the programme (Unix time); the plugin still asks until then, but at least until 5 minutes after the start |
 | `title` | Title of the programme, for the OSD message |
 
 Responses:

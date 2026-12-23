@@ -72,8 +72,8 @@ Die Programmübersicht zeigt die Kanäle als Zeilen und die Sendungen auf einer 
   auf Titel und Kurztext.
 
 - **Umschalten** legt sofort einen [Umschalttimer](#umschalttimer) an: Der VDR fragt 60 Sekunden vor Beginn im OSD,
-  ob er auf die Sendung umschalten soll. Gibt es schon einen, heißt der Knopf *Umschalten löschen*. Für Sendungen, die
-  schon begonnen haben, ist er gesperrt.
+  ob er auf die Sendung umschalten soll, bei einer laufenden Sendung sofort. Gibt es schon einen, heißt der Knopf
+  *Umschalten löschen*. Für Sendungen, die schon zu Ende sind, ist er gesperrt.
 
 Timer- und Suchtimerdialog speichern erst mit *Speichern*; danach zeigt die Übersicht den neuen Timer. Sendungen mit
 wartendem Umschalttimer tragen ein blaues ⇄.
@@ -342,6 +342,8 @@ Für Sendungen, die man sehen, aber nicht aufnehmen will. Angelegt werden sie im
 60 Sekunden vor Beginn zeigt der VDR im OSD z.B. „Tatort um 20:15 auf Das Erste HD - OK schaltet um“. Mit *OK*
 schaltet er um, ohne Tastendruck bleibt er auf dem Kanal. Läuft gerade eine Wiedergabe, erscheint nur ein Hinweis.
 Steht der VDR schon auf dem Kanal, fragt er nicht. Verschiebt sich die Sendung im EPG, fragt er zur neuen Zeit.
+Für eine Sendung, die schon läuft, fragt er sofort („Tatort läuft auf Das Erste HD - OK schaltet um“); das gilt auch,
+wenn der VDR erst während der Sendung eingeschaltet wird.
 
 Die Übersicht zeigt alle Umschalttimer mit ihrem Ergebnis:
 
@@ -351,7 +353,7 @@ Die Übersicht zeigt alle Umschalttimer mit ihrem Ergebnis:
 | umgeschaltet | Mit *OK* bestätigt, oder der Kanal lief schon |
 | nicht umgeschaltet | Nicht bestätigt, oder es lief eine Wiedergabe |
 | nicht möglich | Der Kanal fehlt auf dem VDR, oder das Umschalten ist fehlgeschlagen (z.B. kein Tuner frei) |
-| verpasst | Die Sendung läuft seit mehr als 5 Minuten, ohne dass der VDR sich gemeldet hat (ausgeschaltet oder Plugin ohne `-s`) |
+| verpasst | Die Sendung ist zu Ende, ohne dass der VDR sich gemeldet hat (ausgeschaltet oder Plugin ohne `-s`) |
 
 *Ausgewählte löschen* entfernt Umschalttimer; eine Woche nach dem Ende der Sendung löscht der Server sie selbst.
 

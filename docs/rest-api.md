@@ -429,11 +429,11 @@ Antworten:
 
 ## Umschalttimer
 
-Umschalttimer werden in der GUI angelegt (Detaildialog der Programmübersicht) und in `switchtimers` gespeichert. Das Plugin mit Option `-s` holt die wartenden alle 30 Sekunden ab, fragt 60 Sekunden vor Beginn im OSD, ob es umschalten soll, und meldet das Ergebnis.
+Umschalttimer werden in der GUI angelegt (Detaildialog der Programmübersicht) und in `switchtimers` gespeichert. Das Plugin mit Option `-s` holt die wartenden alle 30 Sekunden ab, fragt 60 Sekunden vor Beginn im OSD, ob es umschalten soll (bei einer laufenden Sendung sofort), und meldet das Ergebnis.
 
 ### GET /extepg/getswitchtimers
 
-Liefert die wartenden Umschalttimer (Status `P`) eines VDR, deren Sendung nicht länger als 5 Minuten läuft. Ruft `get_vdr_switch_timers(vdr)` auf. Die Zeiten sind die der Sendung, wie sie jetzt im EPG steht (über `timer_epg_merge`, wie bei Timern); hat sie sich verschoben, kommt die neue Startzeit.
+Liefert die wartenden Umschalttimer (Status `P`) eines VDR, deren Sendung noch nicht zu Ende ist (mindestens bis 5 Minuten nach Beginn). Ruft `get_vdr_switch_timers(vdr)` auf. Die Zeiten sind die der Sendung, wie sie jetzt im EPG steht (über `timer_epg_merge`, wie bei Timern); hat sie sich verschoben, kommt die neue Startzeit.
 
 Query-Parameter:
 
@@ -448,6 +448,7 @@ Antwort: JSON-Array, aufsteigend nach Beginn:
 | `id` | ID des Umschalttimers (`switchtimers.id`), wird in `markswitchtimer` zurückgemeldet |
 | `channel_id` | Kanal-ID, z. B. `S19.2E-1-1079-28006` |
 | `start_time` | Beginn der Sendung (Unixzeit) |
+| `stop_time` | Ende der Sendung (Unixzeit); bis dahin fragt das Plugin noch, mindestens aber bis 5 Minuten nach Beginn |
 | `title` | Titel der Sendung, für die Meldung im OSD |
 
 Antworten:
