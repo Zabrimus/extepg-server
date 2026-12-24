@@ -350,6 +350,7 @@ erDiagram
         text short_text
         char status
         bigint status_time
+        boolean immediate
     }
 
     xmltv_channel o|..o{ xmltv_epg : "has programmes"

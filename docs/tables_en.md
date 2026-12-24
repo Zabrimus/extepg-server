@@ -30,6 +30,7 @@ Existing installations were built with the individual migrations and are still u
 - `V23__timers_event_title.sql`: column `timers.event_title`, so that search timers find a moved programme by its title
 - `V24__vdr_wol_state.sql`: column `vdrs.wol_state` for the Wake-on-LAN state of the network card from `hello`
 - `V25__switchtimers.sql`: table `switchtimers` and column `vdrs.switch_timers` for switch timers
+- `V26__switchtimers_immediate.sql`: column `switchtimers.immediate` (created for a running programme, switch without asking)
 
 The tables are in the schema set by `DB_SCHEMA` and have no prefix. Times of type `bigint` (`start_time`, `stop_time`, `last_seen` etc.) are Unix timestamps in seconds.
 
@@ -281,6 +282,7 @@ Switch timers: programmes you want to watch but not record. Created in the detai
 | `start_time`, `stop_time`, `title`, `short_text` | Programme data when created |
 | `status` | `P` pending, `S` switched (or the channel was already on), `D` not switched (not confirmed, replay running), `F` not possible (channel missing, switching failed) |
 | `status_time` | Time of the report |
+| `immediate` | Created for a programme that was already running: the plugin switches without asking. Set again when the switch timer is created again |
 
 There is at most one entry per VDR, channel and start. `delete_outdated_epg` deletes entries one week after the programme has ended.
 

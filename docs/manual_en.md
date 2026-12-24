@@ -69,8 +69,8 @@ At the top of the details dialog you can schedule recordings and switch timers d
   short text.
 
 - **Switch** creates a [switch timer](#switch-timers) right away: the VDR asks on its OSD 60 seconds before the start
-  whether to switch to the programme, right away for a running programme. If there already is one, the button reads
-  *Delete switch*. It is disabled for programmes that have already ended.
+  whether to switch to the programme. For a running programme it switches right away without asking. If there already
+  is one, the button reads *Delete switch*. It is disabled for programmes that have already ended.
 
 The timer and search timer dialogs only save with *Save*; the guide then shows the new timer. Programmes with a pending
 switch timer carry a blue ⇄.
@@ -329,9 +329,10 @@ with *Switch*. They need the plugin version 0.8 or later with option `-s`.
 
 60 seconds before the start the VDR shows on its OSD e.g. "Tatort at 20:15 on Das Erste HD - OK to switch". *OK*
 switches; without a key press it stays on its channel. During a replay only a note is shown. If the VDR is already on
-the channel, it does not ask. If the programme moves in the EPG, it asks at the new time. For a programme that is
-already running it asks right away ("Tatort is running on Das Erste HD - OK to switch"); this also applies if the VDR
-is only switched on during the programme.
+the channel, it does not ask. If the programme moves in the EPG, it asks at the new time. If the switch timer is
+created for a programme that is already running, the VDR switches right away without asking (during a replay only a
+note is shown). If it was created before the start and the VDR is only switched on during the programme, it asks
+("Tatort is running on Das Erste HD - OK to switch").
 
 The overview shows all switch timers with their result:
 

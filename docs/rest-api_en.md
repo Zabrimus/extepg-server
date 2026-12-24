@@ -450,6 +450,7 @@ Response: JSON array, ascending by start:
 | `start_time` | Start of the programme (Unix time) |
 | `stop_time` | End of the programme (Unix time); the plugin still asks until then, but at least until 5 minutes after the start |
 | `title` | Title of the programme, for the OSD message |
+| `immediate` | `true` if the switch timer was created for a programme that was already running: the plugin switches without asking |
 
 Responses:
 - `200`: JSON array, `[]` if nothing is pending or the VDR is unknown.

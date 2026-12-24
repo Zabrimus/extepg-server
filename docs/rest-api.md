@@ -450,6 +450,7 @@ Antwort: JSON-Array, aufsteigend nach Beginn:
 | `start_time` | Beginn der Sendung (Unixzeit) |
 | `stop_time` | Ende der Sendung (Unixzeit); bis dahin fragt das Plugin noch, mindestens aber bis 5 Minuten nach Beginn |
 | `title` | Titel der Sendung, für die Meldung im OSD |
+| `immediate` | `true`, wenn der Umschalttimer für eine schon laufende Sendung angelegt wurde: das Plugin schaltet ohne Frage um |
 
 Antworten:
 - `200`: JSON-Array, `[]` wenn nichts ansteht oder der VDR unbekannt ist.

@@ -3028,12 +3028,13 @@ CREATE OR REPLACE FUNCTION get_epg_timer_proposal(p_channel_id text, p_start_tim
 $$ LANGUAGE sql STABLE;
 
 -- Umschalttimer für eine Sendung aus epg_merge anlegen (GUI). Auch eine laufende Sendung ist möglich; eine beendete
--- Sendung und ein VDR ohne Umschalttimer werden abgelehnt (NULL). Gibt es für die Sendung schon einen Umschalttimer, wartet er wieder.
+-- Sendung und ein VDR ohne Umschalttimer werden abgelehnt (NULL). Läuft die Sendung schon, wird der Umschalttimer
+-- als immediate angelegt: das Plugin schaltet dann ohne Frage um. Gibt es für die Sendung schon einen Umschalttimer, wartet er wieder.
 -- Ergebnis: id des Umschalttimers oder NULL
 CREATE OR REPLACE FUNCTION add_switch_timer(p_vdr text, p_channel_id text, p_start_time bigint) RETURNS integer AS $$
-    INSERT INTO switchtimers AS s (vdr_id, channel_id, event_id, start_time, stop_time, title, short_text)
+    INSERT INTO switchtimers AS s (vdr_id, channel_id, event_id, start_time, stop_time, title, short_text, immediate)
     SELECT v.id, e.channel_id, coalesce(e.vdr_event_id, e.xmltv_event_id), e.start_time, e.stop_time, e.title,
-           e.short_text
+           e.short_text, e.start_time <= extract(epoch from now())
       FROM epg_merge e
       JOIN vdrs v ON v.name = p_vdr AND v.switch_timers
      WHERE e.channel_id = p_channel_id
@@ -3041,7 +3042,7 @@ CREATE OR REPLACE FUNCTION add_switch_timer(p_vdr text, p_channel_id text, p_sta
        AND e.stop_time > extract(epoch from now())
     ON CONFLICT (vdr_id, channel_id, start_time) DO UPDATE
         SET status = 'P', status_time = NULL, event_id = EXCLUDED.event_id, stop_time = EXCLUDED.stop_time,
-            title = EXCLUDED.title, short_text = EXCLUDED.short_text
+            title = EXCLUDED.title, short_text = EXCLUDED.short_text, immediate = EXCLUDED.immediate
     RETURNING s.id
 $$ LANGUAGE sql;
 
@@ -3087,17 +3088,19 @@ CREATE OR REPLACE FUNCTION get_switch_timers() RETURNS text AS $$
 $$ LANGUAGE sql STABLE;
 
 -- wartende Umschalttimer eines VDR für das Plugin: alle, deren Sendung noch nicht zu Ende ist (mindestens bis
--- 5 Minuten nach Beginn)
+-- 5 Minuten nach Beginn). immediate: für eine laufende Sendung angelegt, das Plugin schaltet ohne Frage um
 CREATE OR REPLACE FUNCTION get_vdr_switch_timers(p_vdr text) RETURNS text AS $$
     SELECT coalesce(json_agg(json_build_object(
                'id',           s.id,
                'channel_id',   s.channel_id,
                'start_time',   s.start_time,
                'stop_time',    s.stop_time,
-               'title',        coalesce(s.title, ''))
+               'title',        coalesce(s.title, ''),
+               'immediate',    t.immediate)
                ORDER BY s.start_time), '[]'::json)::text
       FROM vdrs v
      CROSS JOIN LATERAL switch_timer_events(v.id) s
+      JOIN switchtimers t ON t.id = s.id
      WHERE v.name = p_vdr
        AND s.status = 'P'
        AND greatest(s.start_time + 300, s.stop_time) > extract(epoch from now())

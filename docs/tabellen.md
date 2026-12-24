@@ -30,6 +30,7 @@ Bestehende Installationen wurden mit den einzelnen Migrationen aufgebaut und wer
 - `V23__timers_event_title.sql`: Spalte `timers.event_title`, damit Suchtimer eine verschobene Sendung am Titel wiederfinden
 - `V24__vdr_wol_state.sql`: Spalte `vdrs.wol_state` für den Wake-on-LAN-Zustand der Netzwerkkarte aus `hello`
 - `V25__switchtimers.sql`: Tabelle `switchtimers` und Spalte `vdrs.switch_timers` für Umschalttimer
+- `V26__switchtimers_immediate.sql`: Spalte `switchtimers.immediate` (für eine laufende Sendung angelegt, ohne Frage umschalten)
 
 Die Tabellen liegen im Schema aus `DB_SCHEMA` und haben kein Präfix. Zeitangaben vom Typ `bigint` (`start_time`, `stop_time`, `last_seen` usw.) sind Unix-Zeitstempel in Sekunden.
 
@@ -281,6 +282,7 @@ Umschalttimer: Sendungen, die man sehen, aber nicht aufnehmen will. Angelegt im 
 | `start_time`, `stop_time`, `title`, `short_text` | Daten der Sendung beim Anlegen |
 | `status` | `P` wartet, `S` umgeschaltet (oder der Kanal lief schon), `D` nicht umgeschaltet (nicht bestätigt, Wiedergabe lief), `F` nicht möglich (Kanal fehlt, Umschalten fehlgeschlagen) |
 | `status_time` | Zeitpunkt der Rückmeldung |
+| `immediate` | Für eine schon laufende Sendung angelegt: das Plugin schaltet ohne Frage um. Wird beim erneuten Anlegen neu gesetzt |
 
 Je VDR, Kanal und Beginn gibt es höchstens einen Eintrag. `delete_outdated_epg` löscht Einträge eine Woche nach dem Ende der Sendung.
 
