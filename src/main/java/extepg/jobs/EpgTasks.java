@@ -85,6 +85,11 @@ public class EpgTasks {
             }
 
             allEpgCache.expireIfIdle(ALL_EPG_CACHE_IDLE);
+
+            // Der Merge belegt alle Verbindungen des Pools (ein Thread je Kanal), und jeder Postgres-Prozess dahinter
+            // wächst dabei auf rund 15-20 MB. Ungenutzt schließt der Pool sie erst nach etwa 5-10 Minuten; so lange
+            // bliebe der Speicher belegt. Deshalb die untätigen Verbindungen gleich schließen (min-size ist 0).
+            runSafely("closeIdleConnections", () -> dataSource.flush(AgroalDataSource.FlushMode.IDLE));
         };
 
         scheduler.scheduleWithFixedDelay(epgTasks, 0, 10, TimeUnit.MINUTES);

@@ -3388,6 +3388,17 @@ WITH input AS (
            AND (t.value ->> 1) ~ '^[0-9]{1,12}$'
            AND (t.value ->> 2) ~ '^[0-9]{1,9}$'
      ),
+     -- XMLTV-Sendungen des Plugins, deren Zeiten nicht mehr zu epg_merge passen. Vorab als Menge ermittelt: als
+     -- korrelierte Unterabfrage in l1 ginge sie für jede Zeile von epg_merge alle xmltv_times durch (Zeilen mal Kanäle).
+     changed AS (
+         SELECT DISTINCT t.channel_id, t.id
+         FROM times t
+                  JOIN epg_merge m
+                       ON m.channel_id = t.channel_id
+                           AND m.xmltv_event_id = t.id
+         WHERE t.start_time <> m.start_time
+            OR t.duration <> m.stop_time - m.start_time
+     ),
      -- 1. xmltv_event_id nicht in der Parameterliste, xmltv NOT NULL, vdr NULL; dazu Sendungen, die der VDR schon hat,
      --    deren Zeiten sich aber geändert haben (z.B. auf eine Lücke im VDR-EPG zugeschnitten)
      l1 AS (
@@ -3411,10 +3422,7 @@ WITH input AS (
            AND (NOT EXISTS (SELECT 1 FROM input i
                             WHERE i.channel_id = m.channel_id
                               AND i.id = m.xmltv_event_id)
-                OR EXISTS (SELECT 1 FROM times t
-                            WHERE t.channel_id = m.channel_id
-                              AND t.id = m.xmltv_event_id
-                              AND (t.start_time <> m.start_time OR t.duration <> m.stop_time - m.start_time)))
+                OR (m.channel_id, m.xmltv_event_id) IN (SELECT c.channel_id, c.id FROM changed c))
          GROUP BY m.channel_id
      ),
      -- 2. Parameterwerte > 0xFFFF, die nicht als xmltv_event_id in der Tabelle stehen
